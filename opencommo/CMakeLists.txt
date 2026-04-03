@@ -6,6 +6,7 @@ find_package(Threads REQUIRED)
 
 add_library(opencommo_lib STATIC
     commo.cpp
+    connectionBase.cpp
     connection.cpp
     sslServerConnection.cpp
 )

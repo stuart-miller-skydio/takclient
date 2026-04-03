@@ -56,18 +56,14 @@ SslServerConnection::~SslServerConnection() {}
 
 bool SslServerConnection::_validate() {
     // Parse cert
-    if (_parseCert(_certData, _certPassword)) {
-        _certData.clear();
-    } else {
+    if (!_parseCert(_certData, _certPassword)) {
         return false;
     }
 
     // Parse trust store
     EVP_PKEY* caKey = nullptr;
     STACK_OF(X509)* caCerts = nullptr;
-    if (_parseTrustStore(_caCertData, _caCertPassword)) {
-        _caCertData.clear();
-    } else {
+    if (!_parseTrustStore(_caCertData, _caCertPassword)) {
         return false;
     }
     SSL_CTX_set_cert_store(_commo->sslCtx(), _store);
