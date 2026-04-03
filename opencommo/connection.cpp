@@ -11,6 +11,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <cstdarg>
 #include <cstring>
 
@@ -18,50 +19,43 @@
 
 namespace opencommo {
 
-Connection::Connection(Commo* commo) : _commo(commo) {}
+Connection::Connection(Commo* commo, const std::string& address, const uint16_t port)
+    : _commo(commo), _address(address), _port(port) {
+    _thread = new std::thread(&Connection::_run, this);
+    _running = true;
+    _state = INIT;
+    _thread->detach();
 
-Connection::~Connection() {}
+    log("Adding connection %s:%u", address.c_str(), port);
+    _setState(VALIDATE);
+}
+
+Connection::~Connection() {
+    _running = false;
+    std::unique_lock<std::mutex> lock(_stateMutex);
+    _threadExited.wait(lock, [this] { return !_running; });
+    delete _thread;
+}
 
 std::string Connection::id() const {
     return _address + ":" + std::to_string(_port);
 }
 
-bool Connection::connect(const std::string& address, const uint16_t port) {
-    log("Connecting to %s:%u", address.c_str(), port);
-
-    bool resolved = false;
-
-    struct addrinfo hints;
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_protocol = IPPROTO_TCP;
-
-    struct addrinfo* addrinfo;
-    if (getaddrinfo(address.c_str(), NULL, &hints, &addrinfo) == 0) {
-        while (addrinfo) {
-            if (addrinfo->ai_addr->sa_family == AF_INET) {  // Only IPv4 for now
-                struct sockaddr_in* s = (struct sockaddr_in*)addrinfo->ai_addr;
-                s->sin_port = htons(port);
-                memcpy(&_addrStorage, s, sizeof(sockaddr_in));
-
-                char ip[INET_ADDRSTRLEN];
-                inet_ntop(AF_INET, &(s->sin_addr), ip, INET_ADDRSTRLEN);
-                log("Resolved to: %s", ip);
-                resolved = true;
-
-                break;
-            }
-            addrinfo = addrinfo->ai_next;
-        }
-        freeaddrinfo(addrinfo);
-    }
-    if (resolved) {
-    } else {
-        log("Failed to resolve address %s", address.c_str());
+bool Connection::_validate() {
+    if (_address.empty()) {
+        _setState(ERROR);
         return false;
     }
+    struct sockaddr_in sa;
+    if (inet_pton(AF_INET, _address.c_str(), &(sa.sin_addr)) == 1) {
+        _setState(CONNECTING);
+    } else {
+        _setState(RESOLVE_HOST);
+    }
+    return true;
+}
 
+bool Connection::_connect() {
     // Create socket
     _socketFd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP);
     if (_socketFd == -1) {
@@ -84,13 +78,15 @@ bool Connection::connect(const std::string& address, const uint16_t port) {
             log("Failed to connect socket (Error %u: %s)", errno, std::strerror(errno));
             return false;
         }
+    } else {
+        _setState(CONNECTED);
     }
-
-    // Done
-    _address = address;
-    _port = port;
     return true;
 }
+
+bool Connection::_connected() {}
+
+bool Connection::_disconnected() {}
 
 bool Connection::disconnect() {
     fclose((FILE*)_socketFd);
@@ -125,6 +121,104 @@ bool Connection::read(std::vector<uint8_t>& data) {
         }
     }
     return data.size() > 0;
+}
+
+void Connection::_run() {
+    while (_running) {
+        // Wait
+        std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
+        _lastLoop = now;
+        int sleepMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          (_lastLoop - now) + std::chrono::milliseconds(_loopTime))
+                          .count();
+        usleep(sleepMs * 1000);
+        // Run state
+        switch (_state) {
+            case INIT:
+                break;
+            case VALIDATE:
+                _validate();
+                break;
+            case RESOLVE_HOST:
+                _resolveHost();
+                if (_state == RESOLVE_HOST) {
+                    _setLoopTime(2000);
+                } else {
+                    _setLoopTime(10);
+                }
+                break;
+            case CONNECTING:
+                _connect();
+                break;
+            case CONNECTED:
+                _connected();
+                break;
+            case ERROR:
+                break;
+            default:
+                break;
+        }
+    }
+    std::lock_guard<std::mutex> lock(_stateMutex);
+    _threadExited.notify_one();
+}
+
+bool Connection::_resolveHost() {
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_protocol = IPPROTO_TCP;
+
+    struct addrinfo* addrinfo;
+    bool resolved = false;
+    if (getaddrinfo(_address.c_str(), NULL, &hints, &addrinfo) == 0) {
+        while (addrinfo) {
+            if (addrinfo->ai_addr->sa_family == AF_INET) {  // Only IPv4 for now
+                struct sockaddr_in* s = (struct sockaddr_in*)addrinfo->ai_addr;
+                s->sin_port = htons(_port);
+                memcpy(&_addrStorage, s, sizeof(sockaddr_in));
+
+                char ip[INET_ADDRSTRLEN];
+                inet_ntop(AF_INET, &(s->sin_addr), ip, INET_ADDRSTRLEN);
+                log("Resolved %s to %s", _address.c_str(), ip);
+                resolved = true;
+
+                break;
+            }
+            addrinfo = addrinfo->ai_next;
+        }
+        freeaddrinfo(addrinfo);
+    }
+    if (resolved) {
+        _setState(CONNECTING);
+        return true;
+    } else {
+        log("Failed to resolve address %s", _address.c_str());
+        return false;
+    }
+}
+
+void Connection::_setState(const State state) {
+    static const std::map<State, std::string> stateNames = {
+        {INIT, "Init"},
+        {VALIDATE, "Validate"},
+        {RESOLVE_HOST, "Resolve host"},
+        {CONNECTING, "Connecting"},
+        {CONNECTED, "Connected"},
+        {DISCONNECTED, "Disconnected"},
+        {ERROR, "Error"},
+    };
+    if (_state != state) {
+        std::lock_guard<std::mutex> lock(_stateMutex);
+        log("State changed from %s to %s", stateNames.at(_state).c_str(),
+            stateNames.at(state).c_str());
+        _state = state;
+    }
+}
+
+void Connection::_setLoopTime(const int loopTime) {
+    _loopTime = loopTime;
 }
 
 bool Connection::_waitForSocket(int ms, bool read, bool write) {

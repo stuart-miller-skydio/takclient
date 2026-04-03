@@ -27,7 +27,16 @@ namespace opencommo {
 X509_STORE* SslServerConnection::_store = nullptr;
 X509_STORE_CTX* SslServerConnection::_storeCtx = nullptr;
 
-SslServerConnection::SslServerConnection(Commo* commo) : Connection(commo) {
+SslServerConnection::SslServerConnection(Commo* commo, const std::string& address,
+                                         const uint16_t port, const std::vector<uint8_t>& certData,
+                                         const std::string& certPassword,
+                                         const std::vector<uint8_t>& caCertData,
+                                         const std::string& caCertPassword)
+    : Connection(commo, address, port),
+      _certData(certData),
+      _certPassword(certPassword),
+      _caCertData(caCertData),
+      _caCertPassword(caCertPassword) {
     if (!_store) {
         _store = X509_STORE_new();
         if (!_store) {
@@ -45,110 +54,101 @@ SslServerConnection::SslServerConnection(Commo* commo) : Connection(commo) {
 
 SslServerConnection::~SslServerConnection() {}
 
-bool SslServerConnection::connect(const std::string& address, const uint16_t port,
-                                  const std::vector<uint8_t>& certData,
-                                  const std::string& certPassword,
-                                  const std::vector<uint8_t>& caCertData,
-                                  const std::string& caCertPassword) {
-    if (!_commo->sslCtx()) {
-        log("SSL not initialized");
-        return false;
-    }
-
+bool SslServerConnection::_validate() {
     // Parse cert
-    if (!_parseCert(certData, certPassword)) {
+    if (_parseCert(_certData, _certPassword)) {
+        _certData.clear();
+    } else {
         return false;
     }
 
     // Parse trust store
     EVP_PKEY* caKey = nullptr;
     STACK_OF(X509)* caCerts = nullptr;
-    if (!_parseTrustStore(caCertData, caCertPassword)) {
+    if (_parseTrustStore(_caCertData, _caCertPassword)) {
+        _caCertData.clear();
+    } else {
         return false;
     }
     SSL_CTX_set_cert_store(_commo->sslCtx(), _store);
 
-    // Do base connection
-    if (!Connection::connect(address, port)) {
-        return false;
-    }
+    // Validate base
+    return Connection::_validate();
+}
 
-    if (!_waitForSocket(500, false, true)) {
-        log("Couldn't open socket");
+bool SslServerConnection::_connect() {
+    if (!_commo->sslCtx()) {
+        log("SSL not initialized");
+        return false;
     }
 
     // Set up SSL
-    _ssl = SSL_new(_commo->sslCtx());
-    if (SSL_use_certificate(_ssl, _cert) != 1) {
-        log("Failed to load cert into SSL");
-        return false;
-    }
-    if (SSL_use_PrivateKey(_ssl, _key) != 1) {
-        log("Failed to load private key into SSL");
-        return false;
-    }
-    if (SSL_set_fd(_ssl, _socketFd) != 1) {
-        log("associating fd with ssl context failed");
-        return false;
-    }
-
-    int result;
-    int iteration = 0;
-    do {
-        iteration++;
-        log("SSL handshake iteration %d", iteration);
-
-        int err = 0;
-        socklen_t len = sizeof(err);
-        int rc = getsockopt(_socketFd, SOL_SOCKET, SO_ERROR, &err, &len);
-        log("getsockopt: rc=%i err=%i", rc, err);
-        if (rc != 0 || err != 0) {
-            log("Socket error: rc=%i err=%i (%s)", rc, err, std::strerror(err));
+    if (!_ssl) {
+        // Do base connection
+        if (!Connection::_connect()) {
             return false;
         }
-
-        ERR_clear_error();
-        log("Calling SSL_connect...");
-        result = SSL_connect(_ssl);
-        log("SSL_connect returned: %i", result);
-
-        if (result == SSL_CLIENT_HELLO_ERROR) {
-            log("SSL handshake error (result == 0)");
-            break;
-        } else if (result == SSL_CLIENT_HELLO_RETRY) {
-            int error = SSL_get_error(_ssl, result);
-            log("SSL_get_error returned: %i", error);
-
-            if (error == SSL_ERROR_WANT_WRITE) {
-                log("SSL_ERROR_WANT_WRITE - waiting for socket to be writable");
-                bool wait_result = _waitForSocket(500, false, true);
-                log("waitForSocket returned: %s", wait_result ? "true" : "false");
-            } else if (error == SSL_ERROR_WANT_READ) {
-                log("SSL_ERROR_WANT_READ - waiting for socket to be readable");
-                bool wait_result = _waitForSocket(500, true, false);
-                log("waitForSocket returned: %s", wait_result ? "true" : "false");
-            } else if (error == SSL_ERROR_SYSCALL) {
-                log("SSL_ERROR_SYSCALL: errno=%u (%s)", errno, std::strerror(errno));
-                unsigned long sslErr = ERR_get_error();
-                if (sslErr != 0) {
-                    log("OpenSSL error queue: %lu (%s)", sslErr, ERR_error_string(sslErr, nullptr));
-                }
-                break;
-            } else {
-                unsigned long sslErr = ERR_get_error();
-                log("SSL error type %i, OpenSSL error: %lu", error, sslErr);
-                if (sslErr != 0) {
-                    log("Error string: %s", ERR_error_string(sslErr, nullptr));
-                }
-                break;
-            }
-        } else if (result == SSL_CLIENT_HELLO_SUCCESS) {
-            log("SSL handshake successful!");
+        _ssl = SSL_new(_commo->sslCtx());
+        if (SSL_use_certificate(_ssl, _cert) != 1) {
+            log("Failed to load cert into SSL");
+            return false;
         }
-    } while (result != 1);
+        if (SSL_use_PrivateKey(_ssl, _key) != 1) {
+            log("Failed to load private key into SSL");
+            return false;
+        }
+        if (SSL_set_fd(_ssl, _socketFd) != 1) {
+            log("associating fd with ssl context failed");
+            return false;
+        }
+    }
 
-    if (result == 1) {
-        // Do we need this part?
+    // if (!_waitForSocket(500, false, true)) {
+    //     log("Couldn't open socket");
+    // }
+
+    int result;
+    // int iteration = 0;
+    // do {
+    // iteration++;
+    // log("SSL handshake iteration %d", iteration);
+
+    // int err = 0;
+    // socklen_t len = sizeof(err);
+    // int rc = getsockopt(_socketFd, SOL_SOCKET, SO_ERROR, &err, &len);
+    // // log("getsockopt: rc=%i err=%i", rc, err);
+    // if (rc != 0 || err != 0) {
+    //     log("Socket error: rc=%i err=%i (%s)", rc, err, std::strerror(err));
+    //     return false;
+    // }
+
+    ERR_clear_error();
+    // log("Calling SSL_connect...");
+    result = SSL_connect(_ssl);
+    // log("SSL_connect returned: %i", result);
+
+    if (result == SSL_CLIENT_HELLO_ERROR) {
+        log("SSL handshake error");
+        return false;
+    } else if (result == SSL_CLIENT_HELLO_RETRY) {
+        int error = SSL_get_error(_ssl, result);
+        if (error == SSL_ERROR_WANT_WRITE) {
+            _waitForSocket(500, false, true);
+        } else if (error == SSL_ERROR_WANT_READ) {
+            _waitForSocket(500, true, false);
+        } else if (error == SSL_ERROR_SYSCALL) {
+            log("SSL system error %u: %s", errno, std::strerror(errno));
+            return false;
+        } else {
+            unsigned long sslErr = ERR_get_error();
+            log("SSL error type %i, OpenSSL error: %lu", error, sslErr);
+            if (sslErr != 0) {
+                log("Error string: %s", ERR_error_string(sslErr, nullptr));
+            }
+            return false;
+        }
+    } else if (result == SSL_CLIENT_HELLO_SUCCESS) {
+        log("SSL handshake successful!");
         X509* cert = SSL_get_peer_certificate(_ssl);
         if (!cert) {
             log("server did not provide a certificate");
@@ -158,48 +158,64 @@ bool SslServerConnection::connect(const std::string& address, const uint16_t por
         if (X509_verify_cert(_storeCtx) <= 0) {
             int error = X509_STORE_CTX_get_error(_storeCtx);
             log("SSL cert store error: %u", error);
+            return false;
         } else {
             log("SSL cert verified");
         }
         X509_STORE_CTX_cleanup(_storeCtx);
+        _setState(CONNECTED);
+        _setLoopTime(10);
     }
 
     return true;
 }
 
-bool SslServerConnection::write(const std::vector<uint8_t>& data) {
+bool SslServerConnection::_connected() {
+    _read();
+    _write();
+}
+
+bool SslServerConnection::_disconnected() {
+    if (_read()) {
+        _setState(CONNECTED);
+    }
+}
+
+bool SslServerConnection::_write() {
     ERR_clear_error();
-    SSL* a;
+    // SSL* a;
     // int n = SSL_write(_commo->_sslCtx->ssl->ssl, data.data(), data.size());
     return false;
 }
 
-bool SslServerConnection::read(std::vector<uint8_t>& data) {
-    while (true) {
-        ERR_clear_error();
-        int n = SSL_read(_ssl, buffer, bufferSize);
-        if (n > 0) {
-            log("ssl read %i", n);
-            log("%s", buffer);
-            // std::vector<uint8_t> temp;
-            // temp.assign(buffer, buffer + (int)n);
-            // data.insert(data.end(), temp.begin(), temp.end());
-            // available -= n;
-        } else if (n < 0) {
-            int error = SSL_get_error(_ssl, n);
-            if (error == SSL_ERROR_WANT_WRITE) {
-                // log("SSL_ERROR_WANT_WRITE - waiting for socket to be writable");
-                bool wait_result = _waitForSocket(500, false, true);
-                // log("waitForSocket returned: %s", wait_result ? "true" : "false");
+bool SslServerConnection::_read() {
+    ERR_clear_error();
+    int n = SSL_read(_ssl, buffer, bufferSize);
+    if (n > 0) {
+        // log("ssl read %i", n);
+        log("%s", buffer);
+        // std::vector<uint8_t> temp;
+        // temp.assign(buffer, buffer + (int)n);
+        // data.insert(data.end(), temp.begin(), temp.end());
+        // available -= n;
+    } else if (n < 0) {
+        int error = SSL_get_error(_ssl, n);
+        if (error == SSL_ERROR_WANT_WRITE) {
+            // log("SSL_ERROR_WANT_WRITE - waiting for socket to be writable");
+            bool wait_result = _waitForSocket(500, false, true);
+            // log("waitForSocket returned: %s", wait_result ? "true" : "false");
 
-            } else if (error == SSL_ERROR_WANT_READ) {
-                // log("SSL_ERROR_WANT_READ - waiting for socket to be readable");
-                bool wait_result = _waitForSocket(500, true, false);
-                // log("waitForSocket returned: %s", wait_result ? "true" : "false");
-            } else {
-                log("SSL read: %i", error);
-            }
+        } else if (error == SSL_ERROR_WANT_READ) {
+            // log("SSL_ERROR_WANT_READ - waiting for socket to be readable");
+            bool wait_result = _waitForSocket(500, true, false);
+            // log("waitForSocket returned: %s", wait_result ? "true" : "false");
+        } else {
+            log("SSL read: %i", error);
+            return false;
         }
+    } else {
+        _setState(DISCONNECTED);
+        return false;
     }
     return true;
 }
@@ -240,7 +256,7 @@ bool SslServerConnection::_parseCert(const std::vector<uint8_t>& data,
         return false;
     }
 
-    log("Successfully read in cert");
+    log("Successfully read in certificate");
     return success;
 }
 
@@ -294,7 +310,7 @@ bool SslServerConnection::_parseTrustStore(const std::vector<uint8_t>& data,
             sk_X509_pop_free(certs, X509_free);
             return false;
         } else {
-            log("added trust store cert");
+            // log("added trust store cert");
         }
     }
 

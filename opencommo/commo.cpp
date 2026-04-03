@@ -37,13 +37,12 @@ bool Commo::addSslServerConnection(const std::string& address, const uint16_t po
                                    const std::string& certPassword,
                                    const std::vector<uint8_t>& caCertData,
                                    const std::string& caCertPassword) {
-    std::shared_ptr<SslServerConnection> connection = std::make_shared<SslServerConnection>(this);
-    if (connection->connect(address, port, certData, certPassword, caCertData, caCertPassword)) {
-        _connections[connection->id()] = connection;
-    }
+    std::shared_ptr<SslServerConnection> connection = std::make_shared<SslServerConnection>(
+        this, address, port, certData, certPassword, caCertData, caCertPassword);
+    _connections[connection->id()] = connection;
 
-    std::vector<uint8_t> data;
-    connection->read(data);
+    // std::vector<uint8_t> data;
+    // connection->read(data);
     // while (true) {
     //     usleep(500 * 1000);
     //     std::vector<uint8_t> data;

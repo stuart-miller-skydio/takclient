@@ -33,4 +33,6 @@ int main() {
         readFile(path + "truststore-sitx-tls-2023-CA.pareteamconnect.com.p12");
     commo.addSslServerConnection("skydio.takserver.tls2.sitx.io", 8088, cert, "partcpartc", caCert,
                                  "partcpartc");
+
+    while (true);
 }

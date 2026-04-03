@@ -23,19 +23,22 @@ namespace opencommo {
 
 class SslServerConnection : public Connection {
   public:
-    SslServerConnection(Commo* commo);
+    SslServerConnection(Commo* commo, const std::string& address, const uint16_t port,
+                        const std::vector<uint8_t>& certData, const std::string& certPassword,
+                        const std::vector<uint8_t>& caCertData, const std::string& caCertPassword);
     ~SslServerConnection();
 
-    bool connect(const std::string& address, const uint16_t port,
-                 const std::vector<uint8_t>& certData, const std::string& certPassword,
-                 const std::vector<uint8_t>& caCertData, const std::string& caCertPassword);
-
-    bool write(const std::vector<uint8_t>& data);
-    bool read(std::vector<uint8_t>& data);
+  protected:
+    bool _validate() override;
+    bool _connect() override;
+    bool _connected() override;
+    bool _disconnected() override;
 
   private:
     bool _parseCert(const std::vector<uint8_t>& data, const std::string& password);
     bool _parseTrustStore(const std::vector<uint8_t>& data, const std::string& password);
+    bool _write();
+    bool _read();
 
     SSL* _ssl = nullptr;
     EVP_PKEY* _key = nullptr;
@@ -43,6 +46,13 @@ class SslServerConnection : public Connection {
 
     static constexpr int bufferSize = 10000;
     uint8_t buffer[bufferSize];
+
+    bool _running = false;
+
+    std::vector<uint8_t> _certData;
+    const std::string _certPassword;
+    std::vector<uint8_t> _caCertData;
+    const std::string _caCertPassword;
 
     // Cert checker
     static X509_STORE* _store;
