@@ -178,35 +178,43 @@ bool SslServerConnection::_disconnected() {
 }
 
 bool SslServerConnection::_write() {
+    const std::string test =
+        "<?xml version=\"1.0\"?><event version=\"2.0\" uid=\"stuart_test\" type=\"a-f-A-M-H-Q\" "
+        "how=\"m-g\" "
+        "time=\"2026-04-03T19:21:01.414Z\" start=\"2026-04-03T19:21:01.414Z\" "
+        "stale=\"2027-04-03T20:22:01.414Z\"><point lat=\"39.208773\" lon=\"-94.630987\" "
+        "hae=\"323.991576\" ce=\"0\" le=\"0\" /><detail><contact callsign=\"stuart_test\" "
+        "/></detail></event>";
     ERR_clear_error();
-    // SSL* a;
-    // int n = SSL_write(_commo->_sslCtx->ssl->ssl, data.data(), data.size());
-    return false;
+    int n = SSL_write(_ssl, test.c_str(), test.size());
+    log("write: %i", n);
+    if (n <= 0) {
+        int error = SSL_get_error(_ssl, n);
+        if (error == SSL_ERROR_WANT_WRITE) {
+            _waitForSocket(500, false, true);
+        } else if (error == SSL_ERROR_WANT_READ) {
+            _waitForSocket(500, true, false);
+        } else {
+            log("SSL read error: %i", error);
+            return false;
+        }
+    }
+    return true;
 }
 
 bool SslServerConnection::_read() {
     ERR_clear_error();
     int n = SSL_read(_ssl, buffer, bufferSize);
     if (n > 0) {
-        // log("ssl read %i", n);
         log("%s", buffer);
-        // std::vector<uint8_t> temp;
-        // temp.assign(buffer, buffer + (int)n);
-        // data.insert(data.end(), temp.begin(), temp.end());
-        // available -= n;
     } else if (n < 0) {
         int error = SSL_get_error(_ssl, n);
         if (error == SSL_ERROR_WANT_WRITE) {
-            // log("SSL_ERROR_WANT_WRITE - waiting for socket to be writable");
-            bool wait_result = _waitForSocket(500, false, true);
-            // log("waitForSocket returned: %s", wait_result ? "true" : "false");
-
+            _waitForSocket(500, false, true);
         } else if (error == SSL_ERROR_WANT_READ) {
-            // log("SSL_ERROR_WANT_READ - waiting for socket to be readable");
-            bool wait_result = _waitForSocket(500, true, false);
-            // log("waitForSocket returned: %s", wait_result ? "true" : "false");
+            _waitForSocket(500, true, false);
         } else {
-            log("SSL read: %i", error);
+            log("SSL read error: %i", error);
             return false;
         }
     } else {
