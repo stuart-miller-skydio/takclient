@@ -4,7 +4,7 @@
 #include <iostream>
 #include <vector>
 
-#include "commo.h"
+#include "handler.h"
 
 std::vector<uint8_t> readFile(const std::string& filepath) {
     std::ifstream file(filepath, std::ios::binary);
@@ -26,13 +26,13 @@ int main() {
     OPENSSL_init_ssl(0, nullptr);
     SSL_load_error_strings();
 
-    opencommo::Commo commo;
+    taktok::Handler handler;
     std::string path = "/home/stuart.miller/Data/ATAK/stuart_device@skydio.takserver.tls2.sitx.io/";
     std::vector<uint8_t> cert = readFile(path + "stuart_device@skydio.takserver.tls2.sitx.io.p12");
     std::vector<uint8_t> caCert =
         readFile(path + "truststore-sitx-tls-2023-CA.pareteamconnect.com.p12");
-    commo.addSslServerConnection("skydio.takserver.tls2.sitx.io", 8088, cert, "partcpartc", caCert,
-                                 "partcpartc");
+    handler.addSslServerConnection("skydio.takserver.tls2.sitx.io", 8088, cert, "partcpartc",
+                                   caCert, "partcpartc");
 
     while (true);
 }

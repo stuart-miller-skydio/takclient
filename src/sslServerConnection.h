@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 
-#include "commo.h"
 #include "connection.h"
+#include "handler.h"
 
 // Forward declarations
 struct evp_pkey_st;
@@ -19,11 +19,11 @@ typedef struct x509_store_st X509_STORE;
 struct x509_store_ctx_st;
 typedef struct x509_store_ctx_st X509_STORE_CTX;
 
-namespace opencommo {
+namespace taktok {
 
 class SslServerConnection : public Connection {
   public:
-    SslServerConnection(Commo* commo, const std::string& address, const uint16_t port,
+    SslServerConnection(Handler* handler, const std::string& address, const uint16_t port,
                         const std::vector<uint8_t>& certData, const std::string& certPassword,
                         const std::vector<uint8_t>& caCertData, const std::string& caCertPassword);
     ~SslServerConnection();
@@ -59,4 +59,4 @@ class SslServerConnection : public Connection {
     static X509_STORE_CTX* _storeCtx;
 };
 
-}  // namespace opencommo
+}  // namespace taktok

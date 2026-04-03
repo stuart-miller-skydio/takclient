@@ -17,22 +17,22 @@
 #include <string>
 #include <vector>
 
-#include "commo.h"
+#include "handler.h"
 #include "openssl/err.h"
 #include "openssl/pkcs12.h"
 #include "openssl/ssl.h"
 
-namespace opencommo {
+namespace taktok {
 
 X509_STORE* SslServerConnection::_store = nullptr;
 X509_STORE_CTX* SslServerConnection::_storeCtx = nullptr;
 
-SslServerConnection::SslServerConnection(Commo* commo, const std::string& address,
+SslServerConnection::SslServerConnection(Handler* handler, const std::string& address,
                                          const uint16_t port, const std::vector<uint8_t>& certData,
                                          const std::string& certPassword,
                                          const std::vector<uint8_t>& caCertData,
                                          const std::string& caCertPassword)
-    : Connection(commo, address, port),
+    : Connection(handler, address, port),
       _certData(certData),
       _certPassword(certPassword),
       _caCertData(caCertData),
@@ -66,14 +66,14 @@ bool SslServerConnection::_validate() {
     if (!_parseTrustStore(_caCertData, _caCertPassword)) {
         return false;
     }
-    SSL_CTX_set_cert_store(_commo->sslCtx(), _store);
+    SSL_CTX_set_cert_store(_handler->sslCtx(), _store);
 
     // Validate base
     return Connection::_validate();
 }
 
 bool SslServerConnection::_connect() {
-    if (!_commo->sslCtx()) {
+    if (!_handler->sslCtx()) {
         log("SSL not initialized");
         return false;
     }
@@ -84,7 +84,7 @@ bool SslServerConnection::_connect() {
         if (!Connection::_connect()) {
             return false;
         }
-        _ssl = SSL_new(_commo->sslCtx());
+        _ssl = SSL_new(_handler->sslCtx());
         if (SSL_use_certificate(_ssl, _cert) != 1) {
             log("Failed to load cert into SSL");
             return false;
@@ -322,4 +322,4 @@ bool SslServerConnection::_parseTrustStore(const std::vector<uint8_t>& data,
     return true;
 }
 
-}  // namespace opencommo
+}  // namespace taktok

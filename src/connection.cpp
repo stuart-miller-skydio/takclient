@@ -14,13 +14,13 @@
 #include <cstring>
 #include <string>
 
-#include "commo.h"
 #include "connectionBase.h"
+#include "handler.h"
 
-namespace opencommo {
+namespace taktok {
 
-Connection::Connection(Commo* commo, const std::string& address, const uint16_t port)
-    : ConnectionBase(commo), _address(address), _port(port) {
+Connection::Connection(Handler* handler, const std::string& address, const uint16_t port)
+    : ConnectionBase(handler), _address(address), _port(port) {
     log("Adding connection %s:%u", address.c_str(), port);
     _setState(VALIDATE);
 }
@@ -172,4 +172,4 @@ bool Connection::_waitForSocket(int ms, bool read, bool write) {
     // // }
 }
 
-}  // namespace opencommo
+}  // namespace taktok

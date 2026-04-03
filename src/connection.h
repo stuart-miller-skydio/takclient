@@ -4,14 +4,14 @@
 
 #include <string>
 
-#include "commo.h"
 #include "connectionBase.h"
+#include "handler.h"
 
-namespace opencommo {
+namespace taktok {
 
 class Connection : public ConnectionBase {
   public:
-    Connection(Commo* commo, const std::string& address, const uint16_t port);
+    Connection(Handler* handler, const std::string& address, const uint16_t port);
     ~Connection();
 
     std::string id() const;
@@ -35,4 +35,4 @@ class Connection : public ConnectionBase {
   private:
 };
 
-}  // namespace opencommo
+}  // namespace taktok

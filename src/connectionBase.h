@@ -4,13 +4,13 @@
 #include <mutex>
 #include <string>
 
-#include "commo.h"
+#include "handler.h"
 
 namespace std {
 class thread;
 }
 
-namespace opencommo {
+namespace taktok {
 
 typedef enum {
     INIT,
@@ -24,7 +24,7 @@ typedef enum {
 
 class ConnectionBase {
   public:
-    ConnectionBase(Commo* commo);
+    ConnectionBase(Handler* handler);
     ~ConnectionBase();
 
     int loopTime() const;
@@ -36,7 +36,7 @@ class ConnectionBase {
 
     template <typename... Args>
     void log(const char* fmt, Args&&... args) {
-        _commo->log(fmt, std::forward<Args>(args)...);
+        _handler->log(fmt, std::forward<Args>(args)...);
     }
 
     virtual bool _init() = 0;
@@ -47,7 +47,7 @@ class ConnectionBase {
     virtual bool _disconnected() = 0;
     virtual bool _error() = 0;
 
-    Commo* _commo = nullptr;
+    Handler* _handler = nullptr;
 
   private:
     void _run();
@@ -61,4 +61,4 @@ class ConnectionBase {
     std::condition_variable _threadExited;
 };
 
-}  // namespace opencommo
+}  // namespace taktok

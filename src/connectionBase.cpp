@@ -10,11 +10,11 @@
 #include <string>
 #include <thread>
 
-#include "commo.h"
+#include "handler.h"
 
-namespace opencommo {
+namespace taktok {
 
-ConnectionBase::ConnectionBase(Commo* commo) : _commo(commo) {
+ConnectionBase::ConnectionBase(Handler* handler) : _handler(handler) {
     _thread = new std::thread(&ConnectionBase::_run, this);
     _running = true;
     _state = INIT;
@@ -95,4 +95,4 @@ void ConnectionBase::_run() {
     _threadExited.notify_one();
 }
 
-}  // namespace opencommo
+}  // namespace taktok

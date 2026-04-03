@@ -1,5 +1,5 @@
 
-#include "commo.h"
+#include "handler.h"
 
 #include <openssl/err.h>
 #include <openssl/ssl.h>
@@ -12,9 +12,9 @@
 #include "connection.h"
 #include "sslServerConnection.h"
 
-namespace opencommo {
+namespace taktok {
 
-Commo::Commo() {
+Handler::Handler() {
     log("Initializing");
     ERR_clear_error();
     _sslCtx = SSL_CTX_new(SSLv23_client_method());
@@ -26,17 +26,17 @@ Commo::Commo() {
     }
 }
 
-Commo::~Commo() {}
+Handler::~Handler() {}
 
-SSL_CTX* Commo::sslCtx() {
+SSL_CTX* Handler::sslCtx() {
     return _sslCtx;
 }
 
-bool Commo::addSslServerConnection(const std::string& address, const uint16_t port,
-                                   const std::vector<uint8_t>& certData,
-                                   const std::string& certPassword,
-                                   const std::vector<uint8_t>& caCertData,
-                                   const std::string& caCertPassword) {
+bool Handler::addSslServerConnection(const std::string& address, const uint16_t port,
+                                     const std::vector<uint8_t>& certData,
+                                     const std::string& certPassword,
+                                     const std::vector<uint8_t>& caCertData,
+                                     const std::string& caCertPassword) {
     std::shared_ptr<SslServerConnection> connection = std::make_shared<SslServerConnection>(
         this, address, port, certData, certPassword, caCertData, caCertPassword);
     _connections[connection->id()] = connection;
@@ -59,4 +59,4 @@ bool Commo::addSslServerConnection(const std::string& address, const uint16_t po
     return true;
 }
 
-}  // namespace opencommo
+}  // namespace taktok
