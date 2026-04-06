@@ -16,8 +16,6 @@ class Connection : public ConnectionBase {
     Connection(Handler* handler, const std::string& address, const uint16_t port);
     ~Connection();
 
-    std::string id() const;
-
     bool send(const std::vector<uint8_t>& data);
 
   protected:
@@ -38,8 +36,12 @@ class Connection : public ConnectionBase {
     uint16_t _port = 0;
     struct sockaddr_storage _addrStorage;
     int _socketFd = -1;
+
     std::queue<std::vector<std::uint8_t>> _writeQueue;
     std::timed_mutex _writeQueueMutex;
+
+    std::timed_mutex _readQueueMutex;
+    std::function<void(const std::vector<uint8_t>&)> _readCallback = nullptr;
 
   private:
 };

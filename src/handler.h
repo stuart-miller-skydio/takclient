@@ -1,9 +1,12 @@
 #pragma once
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "connectionState.h"
 
 // Forward declarations
 struct ssl_ctx_st;
@@ -25,20 +28,38 @@ class Handler {
                                 const std::vector<uint8_t>& caCertData,
                                 const std::string& caCertPassword);
 
+    Connection* connection(const std::string& id);
+    std::function<void(const std::string&)> logCallback();
+    std::function<void(const std::vector<uint8_t>&)> readCallback();
+    std::function<void(const std::string&, const State)> stateCallback();
+    SSL_CTX* sslCtx();
+
+    void setLogCallback(std::function<void(const std::string&)> logCallback);
+    void setReadCallback(std::function<void(const std::vector<uint8_t>&)> readCallback);
+    void setStateCallback(std::function<void(const std::string&, const State)> stateCallback);
+
     bool broadcast(const std::vector<uint8_t>& data);
-    bool send(const std::string& connection, const std::vector<uint8_t>& data);
+    bool send(const std::string& id, const std::vector<uint8_t>& data);
 
     template <typename... Args>
     void log(const char* fmt, Args... args) {
         char buffer[4096];
         snprintf(buffer, sizeof(buffer), fmt, args...);
-        std::printf("[takclient] %s\n", buffer);
+        if (_logCallback) {
+            _logCallback(std::string(buffer));
+        } else {
+            _defaultLogCallback(std::string(buffer));
+        }
     }
 
-    SSL_CTX* sslCtx();
-
   private:
+    void _defaultLogCallback(const std::string& message);
+
     SSL_CTX* _sslCtx = nullptr;
     std::map<std::string, std::shared_ptr<Connection>> _connections;
+    std::function<void(const std::vector<uint8_t>&)> _readCallback = nullptr;
+    std::function<void(const std::string&, const State)> _stateCallback = nullptr;
+    std::function<void(const std::string&)> _logCallback =
+        std::bind(&Handler::_defaultLogCallback, this, std::placeholders::_1);
 };
 };  // namespace takclient

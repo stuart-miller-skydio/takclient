@@ -40,6 +40,7 @@ class SslServerConnection : public Connection {
   private:
     bool _parseCert(const std::vector<uint8_t>& data, const std::string& password);
     bool _parseTrustStore(const std::vector<uint8_t>& data, const std::string& password);
+    bool _sendPing();
 
     SSL* _ssl = nullptr;
     EVP_PKEY* _key = nullptr;
@@ -49,6 +50,8 @@ class SslServerConnection : public Connection {
     uint8_t buffer[bufferSize];
 
     bool _running = false;
+    std::chrono::system_clock::time_point _lastRx;
+    bool _pingSent = false;
 
     std::vector<uint8_t> _certData;
     const std::string _certPassword;

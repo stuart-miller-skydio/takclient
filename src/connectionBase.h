@@ -1,9 +1,10 @@
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
-#include <string>
 
+#include "connectionState.h"
 #include "handler.h"
 
 namespace std {
@@ -12,21 +13,12 @@ class thread;
 
 namespace takclient {
 
-typedef enum {
-    INIT,
-    VALIDATE,
-    RESOLVE_HOST,
-    CONNECTING,
-    CONNECTED,
-    DISCONNECTED,
-    ERROR,
-} State;
-
 class ConnectionBase {
   public:
     ConnectionBase(Handler* handler);
     ~ConnectionBase();
 
+    std::string id() const;
     int loopTime() const;
     State state() const;
 
@@ -51,6 +43,7 @@ class ConnectionBase {
     virtual bool _read() = 0;
 
     Handler* _handler = nullptr;
+    std::string _id;
 
   private:
     void _run();

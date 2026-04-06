@@ -29,6 +29,10 @@ ConnectionBase::~ConnectionBase() {
     delete _thread;
 }
 
+std::string ConnectionBase::id() const {
+    return _id;
+}
+
 int ConnectionBase::loopTime() const {
     return _loopTime;
 }
@@ -56,6 +60,10 @@ void ConnectionBase::_setState(const State state) {
         log("State changed from %s to %s", stateNames.at(_state).c_str(),
             stateNames.at(state).c_str());
         _state = state;
+        auto stateCallback = _handler->stateCallback();
+        if (stateCallback) {
+            stateCallback(_id, _state);
+        }
     }
 }
 
@@ -84,6 +92,9 @@ void ConnectionBase::_run() {
                 break;
             case CONNECTED:
                 _connected();
+                break;
+            case DISCONNECTED:
+                _disconnected();
                 break;
             case ERROR:
                 _error();

@@ -2,15 +2,13 @@
 
 #include <arpa/inet.h>
 #include <fcntl.h>
-#include <limits.h>
 #include <memory.h>
 #include <netdb.h>
-#include <stdlib.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <unistd.h>
 
-#include <cstdarg>
 #include <cstring>
 #include <string>
 
@@ -21,18 +19,15 @@ namespace takclient {
 
 Connection::Connection(Handler* handler, const std::string& address, const uint16_t port)
     : ConnectionBase(handler), _address(address), _port(port) {
+    _id = _address + ":" + std::to_string(_port);
     log("Adding connection %s:%u", address.c_str(), port);
     _setState(VALIDATE);
 }
 
 Connection::~Connection() {}
 
-std::string Connection::id() const {
-    return _address + ":" + std::to_string(_port);
-}
-
 bool Connection::send(const std::vector<uint8_t>& data) {
-    if (_writeQueue.size() >= 100) {
+    if (_writeQueue.size() >= 1000) {
         log("Write buffer full");
     } else {
         if (!data.empty() && state() == CONNECTED) {
@@ -131,7 +126,9 @@ bool Connection::_connect() {
 
 bool Connection::_connected() {}
 
-bool Connection::_disconnected() {}
+bool Connection::_disconnected() {
+    close(_socketFd);
+}
 
 bool Connection::_error() {}
 

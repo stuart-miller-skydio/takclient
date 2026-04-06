@@ -2,6 +2,7 @@
 
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <libxml/parser.h>
 #include <memory.h>
 #include <netdb.h>
 #include <openssl/err.h>
@@ -12,15 +13,13 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#include <cstdarg>
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include "handler.h"
-#include "openssl/err.h"
-#include "openssl/pkcs12.h"
-#include "openssl/ssl.h"
+#include "util.h"
 
 namespace takclient {
 
@@ -112,11 +111,11 @@ bool SslServerConnection::_connect() {
         } else if (error == SSL_ERROR_WANT_READ) {
             _waitForSocket(500, true, false);
         } else if (error == SSL_ERROR_SYSCALL) {
-            log("SSL system error %u: %s", errno, std::strerror(errno));
+            log("SSL connect system error %u: %s", errno, std::strerror(errno));
             return false;
         } else {
             unsigned long sslErr = ERR_get_error();
-            log("SSL error type %i, OpenSSL error: %lu", error, sslErr);
+            log("SSL connect error type %i, OpenSSL error: %lu", error, sslErr);
             if (sslErr != 0) {
                 log("Error string: %s", ERR_error_string(sslErr, nullptr));
             }
@@ -139,6 +138,7 @@ bool SslServerConnection::_connect() {
         }
         X509_STORE_CTX_cleanup(_storeCtx);
         _setState(CONNECTED);
+        _lastRx = std::chrono::system_clock::now();
         _setLoopTime(10);
     }
 
@@ -146,34 +146,45 @@ bool SslServerConnection::_connect() {
 }
 
 bool SslServerConnection::_connected() {
-    _read();
-    while (!_writeQueue.empty()) {
+    bool success = true;
+    success &= _read();
+    while (success && !_writeQueue.empty()) {
         if (!_writeQueueMutex.try_lock_for(std::chrono::milliseconds(loopTime()))) {
             log("Couldn't acquire write mutex");
             break;
         }
-        _write(_writeQueue.front());
+        success &= _write(_writeQueue.front());
         _writeQueue.pop();
         _writeQueueMutex.unlock();
     }
-    // // check
-    // log("shutdown: %i", SSL_get_shutdown(_ssl));
-    // int pending = BIO_ctrl_pending(SSL_get_wbio(_ssl));
-    // log("pending: %i", pending);
+    // Check connection
+    auto now = std::chrono::system_clock::now();
+    if (success && ((now - _lastRx) > std::chrono::milliseconds(15000))) {
+        if (!_pingSent) {
+            log("No traffic from server in a while, sending ping");
+            success &= _sendPing();
+        } else if (((now - _lastRx) > std::chrono::milliseconds(20000))) {
+            success = false;
+        }
+    }
 
-    // int sockErr = 0;
-    // socklen_t len = sizeof(sockErr);
-    // getsockopt(_socketFd, SOL_SOCKET, SO_ERROR, &sockErr, &len);
-    // if (sockErr != 0) {
-    //     log("Socket error detected: %i (%s)", sockErr, std::strerror(sockErr));
-    //     return false;
-    // }
+    if (!success) {
+        _setState(DISCONNECTED);
+    }
 }
 
 bool SslServerConnection::_disconnected() {
-    if (_read()) {
-        _setState(CONNECTED);
+    _setLoopTime(1000);
+    if (_ssl) {
+        int ret = SSL_shutdown(_ssl);
+        if (ret == 0) {
+            SSL_shutdown(_ssl);
+        }
     }
+    SSL_free(_ssl);
+    _ssl = nullptr;
+    Connection::_disconnected();
+    _setState(CONNECTING);
 }
 
 bool SslServerConnection::_write(const std::vector<uint8_t>& data) {
@@ -182,7 +193,13 @@ bool SslServerConnection::_write(const std::vector<uint8_t>& data) {
         return false;
     }
     ERR_clear_error();
-    int n = SSL_write(_ssl, data.data(), data.size());
+    int n;
+    try {
+        n = SSL_write(_ssl, data.data(), data.size());
+    } catch (std::exception& ex) {
+        log("SSL write error (Error %u: %s)", errno, std::strerror(errno));
+        return false;
+    }
     log("Wrote %i bytes", n);
     if (n <= 0) {
         int error = SSL_get_error(_ssl, n);
@@ -190,8 +207,15 @@ bool SslServerConnection::_write(const std::vector<uint8_t>& data) {
             _waitForSocket(500, false, true);
         } else if (error == SSL_ERROR_WANT_READ) {
             _waitForSocket(500, true, false);
+        } else if (error == SSL_ERROR_SYSCALL) {
+            log("SSL write system error %u: %s", errno, std::strerror(errno));
+            return false;
         } else {
-            log("SSL write error: %i", error);
+            unsigned long sslErr = ERR_get_error();
+            log("SSL write error type %i, OpenSSL error: %lu", error, sslErr);
+            if (sslErr != 0) {
+                log("Error string: %s", ERR_error_string(sslErr, nullptr));
+            }
             return false;
         }
     }
@@ -202,20 +226,48 @@ bool SslServerConnection::_read() {
     ERR_clear_error();
     int n = SSL_read(_ssl, buffer, bufferSize);
     if (n > 0) {
-        log("%s", buffer);
-    } else if (n < 0) {
+        _lastRx = std::chrono::system_clock::now();
+        _pingSent = false;
+        _setState(CONNECTED);
+        static const char* messageEnd = "</event>";
+        auto it =
+            std::search(buffer, buffer + bufferSize, messageEnd, messageEnd + sizeof(messageEnd));
+        std::vector<uint8_t> data;
+        if (it == buffer + bufferSize) {
+            data = std::vector<uint8_t>(buffer, buffer + n / sizeof(buffer[0]));
+        } else {
+            data = std::vector<uint8_t>(buffer, it + sizeof(messageEnd));
+        }
+        auto readCallback = _handler->readCallback();
+        if (readCallback) {
+            if (!_readQueueMutex.try_lock_for(std::chrono::milliseconds(loopTime()))) {
+                log("Couldn't acquire read mutex");
+                return false;
+            }
+            readCallback(data);
+            _readQueueMutex.unlock();
+        }
+    } else if (n <= 0) {
         int error = SSL_get_error(_ssl, n);
         if (error == SSL_ERROR_WANT_WRITE) {
             _waitForSocket(500, false, true);
         } else if (error == SSL_ERROR_WANT_READ) {
             _waitForSocket(500, true, false);
+        } else if (error == SSL_ERROR_SYSCALL) {
+            if (errno == 0) {
+                log("SSL read system error: peer closed connection");
+                return false;
+            }
+            log("SSL read system error %u: %s", errno, std::strerror(errno));
+            return false;
         } else {
-            log("SSL read error: %i", error);
+            unsigned long sslErr = ERR_get_error();
+            log("SSL read error type %i, OpenSSL error: %lu", error, sslErr);
+            if (sslErr != 0) {
+                log("Error string: %s", ERR_error_string(sslErr, nullptr));
+            }
             return false;
         }
-    } else {
-        _setState(DISCONNECTED);
-        return false;
     }
     return true;
 }
@@ -315,6 +367,35 @@ bool SslServerConnection::_parseTrustStore(const std::vector<uint8_t>& data,
 
     log("Successfully read in trust store");
     return true;
+}
+
+bool SslServerConnection::_sendPing() {
+    xmlDocPtr xml = xmlNewDoc(BAD_CAST "1.0");
+
+    xmlNodePtr root = xmlNewNode(nullptr, BAD_CAST "event");
+    xmlDocSetRootElement(xml, root);
+    xmlSetProp(root, BAD_CAST "version", BAD_CAST "2.0");
+    xmlSetProp(root, BAD_CAST "uid", BAD_CAST "takPing");
+    xmlSetProp(root, BAD_CAST "how", BAD_CAST "h-e");
+    auto now = std::chrono::system_clock::now();
+    std::string time = util::printTime(now);
+    std::string stale = util::printTime(now + std::chrono::seconds(60));
+    xmlSetProp(root, BAD_CAST "time", BAD_CAST time.c_str());
+    xmlSetProp(root, BAD_CAST "start", BAD_CAST time.c_str());
+    xmlSetProp(root, BAD_CAST "stale", BAD_CAST stale.c_str());
+
+    xmlSetProp(root, BAD_CAST "type", BAD_CAST "t-x-c-t");
+
+    xmlChar* buffer = nullptr;
+    int size = 0;
+    xmlDocDumpMemory(xml, &buffer, &size);
+    std::vector<uint8_t> data(buffer, buffer + size);
+    xmlFree(buffer);
+    xmlFreeDoc(xml);
+
+    bool success = send(data);
+    _pingSent = success;
+    return success;
 }
 
 }  // namespace takclient

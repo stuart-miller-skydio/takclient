@@ -6,6 +6,7 @@ add_library(takclient STATIC
     connectionBase.cpp
     connection.cpp
     sslServerConnection.cpp
+    util.cpp
 )
 
 target_link_libraries(takclient PRIVATE OpenSSL::Crypto OpenSSL::SSL Threads::Threads LibXml2::LibXml2)

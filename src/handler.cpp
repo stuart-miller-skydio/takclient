@@ -3,13 +3,11 @@
 
 #include <openssl/err.h>
 #include <openssl/ssl.h>
-#include <unistd.h>
 
+#include <iostream>
 #include <string>
-#include <string_view>
 #include <vector>
 
-#include "connection.h"
 #include "sslServerConnection.h"
 
 namespace takclient {
@@ -28,8 +26,41 @@ Handler::Handler() {
 
 Handler::~Handler() {}
 
+Connection* Handler::connection(const std::string& id) {
+    auto connection = _connections.find(id);
+    if (connection != _connections.end()) {
+        return connection->second.get();
+    } else {
+        return nullptr;
+    }
+}
+
+std::function<void(const std::string&)> Handler::logCallback() {
+    return _logCallback;
+}
+
+std::function<void(const std::vector<uint8_t>&)> Handler::readCallback() {
+    return _readCallback;
+}
+
+std::function<void(const std::string&, const State)> Handler::stateCallback() {
+    return _stateCallback;
+}
+
 SSL_CTX* Handler::sslCtx() {
     return _sslCtx;
+}
+
+void Handler::setLogCallback(std::function<void(const std::string&)> logCallback) {
+    _logCallback = logCallback;
+}
+
+void Handler::setReadCallback(std::function<void(const std::vector<uint8_t>&)> readCallback) {
+    _readCallback = readCallback;
+}
+void Handler::setStateCallback(
+    std::function<void(const std::string& id, const State state)> stateCallback) {
+    _stateCallback = stateCallback;
 }
 
 bool Handler::addSslServerConnection(const std::string& address, const uint16_t port,
@@ -51,13 +82,17 @@ bool Handler::broadcast(const std::vector<uint8_t>& data) {
     return success;
 }
 
-bool Handler::send(const std::string& connectionId, const std::vector<uint8_t>& data) {
-    auto connection = _connections.find(connectionId);
-    if (connection != _connections.end()) {
-        return connection->second->send(data);
+bool Handler::send(const std::string& id, const std::vector<uint8_t>& data) {
+    auto connection = Handler::connection(id);
+    if (connection) {
+        return connection->send(data);
     } else {
         return false;
     }
+}
+
+void Handler::_defaultLogCallback(const std::string& message) {
+    std::cout << message << std::endl;
 }
 
 }  // namespace takclient
