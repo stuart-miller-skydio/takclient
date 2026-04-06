@@ -22,11 +22,12 @@ class Handler {
     Handler();
     ~Handler();
 
-    bool addSslServerConnection(const std::string& address, const uint16_t port,
-                                const std::vector<uint8_t>& certData,
-                                const std::string& certPassword,
-                                const std::vector<uint8_t>& caCertData,
-                                const std::string& caCertPassword);
+    std::string addSslServerConnection(const std::string& address, const uint16_t port,
+                                       const std::vector<uint8_t>& certData,
+                                       const std::string& certPassword,
+                                       const std::vector<uint8_t>& caCertData,
+                                       const std::string& caCertPassword);
+    bool removeConnection(const std::string& id);
 
     Connection* connection(const std::string& id);
     std::function<void(const std::string&)> logCallback();

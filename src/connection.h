@@ -17,6 +17,7 @@ class Connection : public ConnectionBase {
     ~Connection();
 
     bool send(const std::vector<uint8_t>& data);
+    bool disconnect();
 
   protected:
     virtual bool _init() override;

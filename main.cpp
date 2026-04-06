@@ -87,11 +87,17 @@ int main() {
     std::vector<uint8_t> cert = readFile(path + "stuart_device@skydio.takserver.tls2.sitx.io.p12");
     std::vector<uint8_t> caCert =
         readFile(path + "truststore-sitx-tls-2023-CA.pareteamconnect.com.p12");
-    handler.addSslServerConnection("skydio.takserver.tls2.sitx.io", 8088, cert, "partcpartc",
-                                   caCert, "partcpartc");
+    std::string connection = handler.addSslServerConnection(
+        "skydio.takserver.tls2.sitx.io", 8088, cert, "partcpartc", caCert, "partcpartc");
 
+    int i = 0;
     while (true) {
         usleep(1000 * 1000);
         handler.broadcast(buildSampleMessage());
+        i++;
+        // if (i > 5) {
+        //     handler.removeConnection(connection);
+        //     break;
+        // }
     }
 }

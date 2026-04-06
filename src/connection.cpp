@@ -41,6 +41,11 @@ bool Connection::send(const std::vector<uint8_t>& data) {
     return false;
 }
 
+bool Connection::disconnect() {
+    _running = false;
+    _setState(DISCONNECTED);
+}
+
 bool Connection::_init() {}
 
 bool Connection::_validate() {

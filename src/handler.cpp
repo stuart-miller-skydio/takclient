@@ -63,15 +63,25 @@ void Handler::setStateCallback(
     _stateCallback = stateCallback;
 }
 
-bool Handler::addSslServerConnection(const std::string& address, const uint16_t port,
-                                     const std::vector<uint8_t>& certData,
-                                     const std::string& certPassword,
-                                     const std::vector<uint8_t>& caCertData,
-                                     const std::string& caCertPassword) {
+std::string Handler::addSslServerConnection(const std::string& address, const uint16_t port,
+                                            const std::vector<uint8_t>& certData,
+                                            const std::string& certPassword,
+                                            const std::vector<uint8_t>& caCertData,
+                                            const std::string& caCertPassword) {
     std::shared_ptr<SslServerConnection> connection = std::make_shared<SslServerConnection>(
         this, address, port, certData, certPassword, caCertData, caCertPassword);
     _connections[connection->id()] = connection;
-    return true;
+    return connection->id();
+}
+
+bool Handler::removeConnection(const std::string& id) {
+    auto connection = Handler::connection(id);
+    if (connection) {
+        connection->disconnect();
+        _connections.erase(id);
+    } else {
+        return false;
+    }
 }
 
 bool Handler::broadcast(const std::vector<uint8_t>& data) {

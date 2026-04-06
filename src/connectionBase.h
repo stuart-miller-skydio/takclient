@@ -28,7 +28,9 @@ class ConnectionBase {
 
     template <typename... Args>
     void log(const char* fmt, Args&&... args) {
-        _handler->log(fmt, std::forward<Args>(args)...);
+        if (_handler) {
+            _handler->log(fmt, std::forward<Args>(args)...);
+        }
     }
 
     virtual bool _init() = 0;
@@ -44,6 +46,7 @@ class ConnectionBase {
 
     Handler* _handler = nullptr;
     std::string _id;
+    bool _running = false;
 
   private:
     void _run();
@@ -51,7 +54,6 @@ class ConnectionBase {
     State _state = INIT;
     std::mutex _stateMutex;
     std::thread* _thread;
-    bool _running = false;
     int _loopTime = 10;  // ms
     std::chrono::system_clock::time_point _lastLoop;
     std::condition_variable _threadExited;

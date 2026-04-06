@@ -148,7 +148,7 @@ bool SslServerConnection::_connect() {
 bool SslServerConnection::_connected() {
     bool success = true;
     success &= _read();
-    while (success && !_writeQueue.empty()) {
+    while (success && _running && !_writeQueue.empty()) {
         if (!_writeQueueMutex.try_lock_for(std::chrono::milliseconds(loopTime()))) {
             log("Couldn't acquire write mutex");
             break;
@@ -184,7 +184,9 @@ bool SslServerConnection::_disconnected() {
     SSL_free(_ssl);
     _ssl = nullptr;
     Connection::_disconnected();
-    _setState(CONNECTING);
+    if (_running) {
+        _setState(CONNECTING);
+    }
 }
 
 bool SslServerConnection::_write(const std::vector<uint8_t>& data) {

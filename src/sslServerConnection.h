@@ -49,7 +49,6 @@ class SslServerConnection : public Connection {
     static constexpr int bufferSize = 10000;
     uint8_t buffer[bufferSize];
 
-    bool _running = false;
     std::chrono::system_clock::time_point _lastRx;
     bool _pingSent = false;
 
