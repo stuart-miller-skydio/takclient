@@ -10,7 +10,7 @@ namespace std {
 class thread;
 }
 
-namespace taktok {
+namespace takclient {
 
 typedef enum {
     INIT,
@@ -47,6 +47,9 @@ class ConnectionBase {
     virtual bool _disconnected() = 0;
     virtual bool _error() = 0;
 
+    virtual bool _write(const std::vector<uint8_t>& data) = 0;
+    virtual bool _read() = 0;
+
     Handler* _handler = nullptr;
 
   private:
@@ -61,4 +64,4 @@ class ConnectionBase {
     std::condition_variable _threadExited;
 };
 
-}  // namespace taktok
+}  // namespace takclient

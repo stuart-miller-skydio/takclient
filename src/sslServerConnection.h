@@ -19,7 +19,7 @@ typedef struct x509_store_st X509_STORE;
 struct x509_store_ctx_st;
 typedef struct x509_store_ctx_st X509_STORE_CTX;
 
-namespace taktok {
+namespace takclient {
 
 class SslServerConnection : public Connection {
   public:
@@ -34,11 +34,12 @@ class SslServerConnection : public Connection {
     bool _connected() override;
     bool _disconnected() override;
 
+    bool _write(const std::vector<uint8_t>& data) override;
+    bool _read() override;
+
   private:
     bool _parseCert(const std::vector<uint8_t>& data, const std::string& password);
     bool _parseTrustStore(const std::vector<uint8_t>& data, const std::string& password);
-    bool _write();
-    bool _read();
 
     SSL* _ssl = nullptr;
     EVP_PKEY* _key = nullptr;
@@ -59,4 +60,4 @@ class SslServerConnection : public Connection {
     static X509_STORE_CTX* _storeCtx;
 };
 
-}  // namespace taktok
+}  // namespace takclient

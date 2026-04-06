@@ -2,12 +2,14 @@
 
 #include <sys/socket.h>
 
+#include <mutex>
+#include <queue>
 #include <string>
 
 #include "connectionBase.h"
 #include "handler.h"
 
-namespace taktok {
+namespace takclient {
 
 class Connection : public ConnectionBase {
   public:
@@ -15,6 +17,8 @@ class Connection : public ConnectionBase {
     ~Connection();
 
     std::string id() const;
+
+    bool send(const std::vector<uint8_t>& data);
 
   protected:
     virtual bool _init() override;
@@ -25,14 +29,19 @@ class Connection : public ConnectionBase {
     virtual bool _disconnected() override;
     virtual bool _error() override;
 
+    virtual bool _write(const std::vector<uint8_t>& data) override;
+    virtual bool _read() override;
+
     bool _waitForSocket(int ms, bool read, bool write);
 
     std::string _address;
     uint16_t _port = 0;
     struct sockaddr_storage _addrStorage;
     int _socketFd = -1;
+    std::queue<std::vector<std::uint8_t>> _writeQueue;
+    std::timed_mutex _writeQueueMutex;
 
   private:
 };
 
-}  // namespace taktok
+}  // namespace takclient

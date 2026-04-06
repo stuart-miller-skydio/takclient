@@ -8,11 +8,11 @@
 // Forward declarations
 struct ssl_ctx_st;
 typedef struct ssl_ctx_st SSL_CTX;
-namespace taktok {
+namespace takclient {
 class Connection;
 }
 
-namespace taktok {
+namespace takclient {
 
 class Handler {
   public:
@@ -25,11 +25,14 @@ class Handler {
                                 const std::vector<uint8_t>& caCertData,
                                 const std::string& caCertPassword);
 
+    bool broadcast(const std::vector<uint8_t>& data);
+    bool send(const std::string& connection, const std::vector<uint8_t>& data);
+
     template <typename... Args>
     void log(const char* fmt, Args... args) {
         char buffer[4096];
         snprintf(buffer, sizeof(buffer), fmt, args...);
-        std::printf("[openHandler] %s\n", buffer);
+        std::printf("[takclient] %s\n", buffer);
     }
 
     SSL_CTX* sslCtx();
@@ -38,4 +41,4 @@ class Handler {
     SSL_CTX* _sslCtx = nullptr;
     std::map<std::string, std::shared_ptr<Connection>> _connections;
 };
-};  // namespace taktok
+};  // namespace takclient

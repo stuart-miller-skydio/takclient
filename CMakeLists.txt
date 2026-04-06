@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(taktok_test)
+project(takclient_test)
 
 find_package(OpenSSL REQUIRED)
 
@@ -12,4 +12,6 @@ add_executable(${PROJECT_NAME} main.cpp)
 
 add_subdirectory(src)
 
-target_link_libraries(${PROJECT_NAME} PRIVATE taktok OpenSSL::Crypto OpenSSL::SSL)
+# Third-party
+add_subdirectory(third_party/libxml2)
+target_link_libraries(${PROJECT_NAME} PRIVATE takclient OpenSSL::Crypto OpenSSL::SSL LibXml2::LibXml2)

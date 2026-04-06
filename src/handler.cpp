@@ -12,7 +12,7 @@
 #include "connection.h"
 #include "sslServerConnection.h"
 
-namespace taktok {
+namespace takclient {
 
 Handler::Handler() {
     log("Initializing");
@@ -40,23 +40,24 @@ bool Handler::addSslServerConnection(const std::string& address, const uint16_t 
     std::shared_ptr<SslServerConnection> connection = std::make_shared<SslServerConnection>(
         this, address, port, certData, certPassword, caCertData, caCertPassword);
     _connections[connection->id()] = connection;
-
-    // std::vector<uint8_t> data;
-    // connection->read(data);
-    // while (true) {
-    //     usleep(500 * 1000);
-    //     std::vector<uint8_t> data;
-    //     if (connection->read(data)) {
-    //         // data.push_back('\0');
-    //         // log("%i", data.size());
-    //         // char* ptr = ;
-    //         log("%s", reinterpret_cast<char*>(data.data()));
-    //         // std::string_view sv(reinterpret_cast<const char*>(data.data()), data.size());
-    //         // log("%s", std::string(sv));
-    //     }
-    // }
-
     return true;
 }
 
-}  // namespace taktok
+bool Handler::broadcast(const std::vector<uint8_t>& data) {
+    bool success = !_connections.empty();
+    for (const auto& connection : _connections) {
+        success &= connection.second->send(data);
+    }
+    return success;
+}
+
+bool Handler::send(const std::string& connectionId, const std::vector<uint8_t>& data) {
+    auto connection = _connections.find(connectionId);
+    if (connection != _connections.end()) {
+        return connection->second->send(data);
+    } else {
+        return false;
+    }
+}
+
+}  // namespace takclient

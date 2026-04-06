@@ -1,11 +1,11 @@
 find_package(OpenSSL REQUIRED)
 find_package(Threads REQUIRED)
 
-add_library(taktok STATIC
+add_library(takclient STATIC
     handler.cpp
     connectionBase.cpp
     connection.cpp
     sslServerConnection.cpp
 )
 
-target_link_libraries(taktok PRIVATE OpenSSL::Crypto OpenSSL::SSL Threads::Threads)
+target_link_libraries(takclient PRIVATE OpenSSL::Crypto OpenSSL::SSL Threads::Threads LibXml2::LibXml2)

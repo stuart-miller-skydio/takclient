@@ -12,12 +12,13 @@
 
 #include "handler.h"
 
-namespace taktok {
+namespace takclient {
 
 ConnectionBase::ConnectionBase(Handler* handler) : _handler(handler) {
-    _thread = new std::thread(&ConnectionBase::_run, this);
     _running = true;
+    _lastLoop = std::chrono::system_clock::now();
     _state = INIT;
+    _thread = new std::thread(&ConnectionBase::_run, this);
     _thread->detach();
 }
 
@@ -91,8 +92,9 @@ void ConnectionBase::_run() {
                 break;
         }
     }
+    log("Exiting");
     std::lock_guard<std::mutex> lock(_stateMutex);
     _threadExited.notify_one();
 }
 
-}  // namespace taktok
+}  // namespace takclient

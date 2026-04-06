@@ -17,7 +17,7 @@
 #include "connectionBase.h"
 #include "handler.h"
 
-namespace taktok {
+namespace takclient {
 
 Connection::Connection(Handler* handler, const std::string& address, const uint16_t port)
     : ConnectionBase(handler), _address(address), _port(port) {
@@ -29,6 +29,21 @@ Connection::~Connection() {}
 
 std::string Connection::id() const {
     return _address + ":" + std::to_string(_port);
+}
+
+bool Connection::send(const std::vector<uint8_t>& data) {
+    if (_writeQueue.size() >= 100) {
+        log("Write buffer full");
+    } else {
+        if (!data.empty() && state() == CONNECTED) {
+            if (_writeQueueMutex.try_lock_for(std::chrono::milliseconds(loopTime()))) {
+                _writeQueue.push(std::vector<uint8_t>(data));
+                _writeQueueMutex.unlock();
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool Connection::_init() {}
@@ -120,6 +135,10 @@ bool Connection::_disconnected() {}
 
 bool Connection::_error() {}
 
+bool Connection::_read() {}
+
+bool Connection::_write(const std::vector<uint8_t>& data) {}
+
 // bool Connection::read(std::vector<uint8_t>& data) {
 //     // _waitForSocket(500, true, false);
 //     data.clear();
@@ -160,16 +179,6 @@ bool Connection::_waitForSocket(int ms, bool read, bool write) {
     int result =
         select(_socketFd + 1, read ? &set : nullptr, write ? &set : nullptr, nullptr, &timeout);
     return result > 0;
-    // if (result < 0) {
-    //     log("write error");
-    //     return false;
-    // } else if (result > 0) {
-    //     log("success");
-    //     // break;
-    // } else {
-    //     log("waiting");
-    // }
-    // // }
 }
 
-}  // namespace taktok
+}  // namespace takclient

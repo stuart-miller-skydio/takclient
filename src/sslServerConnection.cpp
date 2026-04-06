@@ -22,7 +22,7 @@
 #include "openssl/pkcs12.h"
 #include "openssl/ssl.h"
 
-namespace taktok {
+namespace takclient {
 
 X509_STORE* SslServerConnection::_store = nullptr;
 X509_STORE_CTX* SslServerConnection::_storeCtx = nullptr;
@@ -99,29 +99,8 @@ bool SslServerConnection::_connect() {
         }
     }
 
-    // if (!_waitForSocket(500, false, true)) {
-    //     log("Couldn't open socket");
-    // }
-
-    int result;
-    // int iteration = 0;
-    // do {
-    // iteration++;
-    // log("SSL handshake iteration %d", iteration);
-
-    // int err = 0;
-    // socklen_t len = sizeof(err);
-    // int rc = getsockopt(_socketFd, SOL_SOCKET, SO_ERROR, &err, &len);
-    // // log("getsockopt: rc=%i err=%i", rc, err);
-    // if (rc != 0 || err != 0) {
-    //     log("Socket error: rc=%i err=%i (%s)", rc, err, std::strerror(err));
-    //     return false;
-    // }
-
     ERR_clear_error();
-    // log("Calling SSL_connect...");
-    result = SSL_connect(_ssl);
-    // log("SSL_connect returned: %i", result);
+    int result = SSL_connect(_ssl);
 
     if (result == SSL_CLIENT_HELLO_ERROR) {
         log("SSL handshake error");
@@ -168,7 +147,27 @@ bool SslServerConnection::_connect() {
 
 bool SslServerConnection::_connected() {
     _read();
-    _write();
+    while (!_writeQueue.empty()) {
+        if (!_writeQueueMutex.try_lock_for(std::chrono::milliseconds(loopTime()))) {
+            log("Couldn't acquire write mutex");
+            break;
+        }
+        _write(_writeQueue.front());
+        _writeQueue.pop();
+        _writeQueueMutex.unlock();
+    }
+    // // check
+    // log("shutdown: %i", SSL_get_shutdown(_ssl));
+    // int pending = BIO_ctrl_pending(SSL_get_wbio(_ssl));
+    // log("pending: %i", pending);
+
+    // int sockErr = 0;
+    // socklen_t len = sizeof(sockErr);
+    // getsockopt(_socketFd, SOL_SOCKET, SO_ERROR, &sockErr, &len);
+    // if (sockErr != 0) {
+    //     log("Socket error detected: %i (%s)", sockErr, std::strerror(sockErr));
+    //     return false;
+    // }
 }
 
 bool SslServerConnection::_disconnected() {
@@ -177,17 +176,14 @@ bool SslServerConnection::_disconnected() {
     }
 }
 
-bool SslServerConnection::_write() {
-    const std::string test =
-        "<?xml version=\"1.0\"?><event version=\"2.0\" uid=\"stuart_test\" type=\"a-f-A-M-H-Q\" "
-        "how=\"m-g\" "
-        "time=\"2026-04-03T19:21:01.414Z\" start=\"2026-04-03T19:21:01.414Z\" "
-        "stale=\"2027-04-03T20:22:01.414Z\"><point lat=\"39.208773\" lon=\"-94.630987\" "
-        "hae=\"323.991576\" ce=\"0\" le=\"0\" /><detail><contact callsign=\"stuart_test\" "
-        "/></detail></event>";
+bool SslServerConnection::_write(const std::vector<uint8_t>& data) {
+    if (!_waitForSocket(500, false, true)) {
+        log("Socket not writable");
+        return false;
+    }
     ERR_clear_error();
-    int n = SSL_write(_ssl, test.c_str(), test.size());
-    log("write: %i", n);
+    int n = SSL_write(_ssl, data.data(), data.size());
+    log("Wrote %i bytes", n);
     if (n <= 0) {
         int error = SSL_get_error(_ssl, n);
         if (error == SSL_ERROR_WANT_WRITE) {
@@ -195,7 +191,7 @@ bool SslServerConnection::_write() {
         } else if (error == SSL_ERROR_WANT_READ) {
             _waitForSocket(500, true, false);
         } else {
-            log("SSL read error: %i", error);
+            log("SSL write error: %i", error);
             return false;
         }
     }
@@ -314,7 +310,6 @@ bool SslServerConnection::_parseTrustStore(const std::vector<uint8_t>& data,
             sk_X509_pop_free(certs, X509_free);
             return false;
         } else {
-            // log("added trust store cert");
         }
     }
 
@@ -322,4 +317,4 @@ bool SslServerConnection::_parseTrustStore(const std::vector<uint8_t>& data,
     return true;
 }
 
-}  // namespace taktok
+}  // namespace takclient
