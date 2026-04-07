@@ -23,7 +23,6 @@ class ConnectionBase {
     State state() const;
 
   protected:
-    void _setLoopTime(const int loopTime);
     void _setState(const State state);
 
     template <typename... Args>

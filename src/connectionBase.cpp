@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <cstdarg>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -41,10 +42,6 @@ State ConnectionBase::state() const {
     return _state;
 }
 
-void ConnectionBase::_setLoopTime(const int loopTime) {
-    _loopTime = loopTime;
-}
-
 void ConnectionBase::_setState(const State state) {
     static const std::map<State, std::string> stateNames = {
         {INIT, "Init"},
@@ -77,29 +74,47 @@ void ConnectionBase::_run() {
                           .count();
         usleep(sleepMs * 1000);
         // Run state
+        bool success = false;
         switch (_state) {
             case INIT:
-                _init();
+                success = _init();
                 break;
             case VALIDATE:
-                _validate();
+                success = _validate();
                 break;
             case RESOLVE_HOST:
-                _resolveHost();
+                success = _resolveHost();
                 break;
             case CONNECTING:
-                _connect();
+                success = _connect();
                 break;
             case CONNECTED:
-                _connected();
+                success = _connected();
                 break;
             case DISCONNECTED:
-                _disconnected();
+                success = _disconnected();
                 break;
             case ERROR:
-                _error();
+                success = _error();
                 break;
             default:
+                break;
+        }
+        // Set next loop time
+        switch (_state) {
+            case VALIDATE:
+            case RESOLVE_HOST:
+            case CONNECTING:
+                _loopTime = success ? 10 : 2000;
+                break;
+            case CONNECTED:
+                _loopTime = 10;
+                break;
+            case DISCONNECTED:
+            case INIT:
+            case ERROR:
+            default:
+                _loopTime = 10;
                 break;
         }
     }

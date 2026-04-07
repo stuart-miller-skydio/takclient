@@ -121,9 +121,11 @@ std::vector<uint8_t> buildSampleMessageXml() {
 }
 
 int main() {
+    // Init
     OPENSSL_init_ssl(0, nullptr);
     SSL_load_error_strings();
 
+    // Set up handler
     takclient::Handler handler;
     handler.setReadCallback([&handler](const takclient::ReadData& data) {
         if (data.xmlData) {
@@ -138,6 +140,7 @@ int main() {
         (void)state;
     });
 
+    // Add TAK server
     std::string path = "/home/stuart.miller/Data/ATAK/stuart_device@skydio.takserver.tls2.sitx.io/";
     std::vector<uint8_t> cert = readFile(path + "stuart_device@skydio.takserver.tls2.sitx.io.p12");
     std::vector<uint8_t> caCert =
@@ -145,6 +148,7 @@ int main() {
     std::string connection = handler.addSslServerConnection(
         "skydio.takserver.tls2.sitx.io", 8088, cert, "partcpartc", caCert, "partcpartc");
 
+    // Add multicast
     std::set<std::string> ifaces;
     struct ifaddrs* ifaddr = nullptr;
     if (getifaddrs(&ifaddr) >= 0) {

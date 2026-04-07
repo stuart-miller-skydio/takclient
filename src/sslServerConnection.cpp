@@ -13,8 +13,9 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#include <algorithm>
+#include <chrono>
 #include <cstring>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -105,9 +106,9 @@ bool SslServerConnection::_connect() {
     } else if (result == SSL_CLIENT_HELLO_RETRY) {
         int error = SSL_get_error(_ssl, result);
         if (error == SSL_ERROR_WANT_WRITE) {
-            _waitForSocket(500, false, true);
+            _waitForSocket(loopTime(), false, true);
         } else if (error == SSL_ERROR_WANT_READ) {
-            _waitForSocket(500, true, false);
+            _waitForSocket(loopTime(), true, false);
         } else if (error == SSL_ERROR_SYSCALL) {
             log("SSL connect system error %u: %s", errno, std::strerror(errno));
             return false;
@@ -137,7 +138,6 @@ bool SslServerConnection::_connect() {
         X509_STORE_CTX_cleanup(_storeCtx);
         _setState(CONNECTED);
         _lastRx = std::chrono::system_clock::now();
-        _setLoopTime(10);
     }
 
     return true;
@@ -162,7 +162,6 @@ bool SslServerConnection::_connected() {
 }
 
 bool SslServerConnection::_disconnected() {
-    _setLoopTime(1000);
     if (_ssl) {
         int ret = SSL_shutdown(_ssl);
         if (ret == 0) {
@@ -182,7 +181,7 @@ bool SslServerConnection::_write(const std::vector<uint8_t>& data) {
     if (data.empty()) {
         return true;
     }
-    if (!_waitForSocket(500, false, true)) {
+    if (!_waitForSocket(loopTime(), false, true)) {
         log("Socket not writable");
         return false;
     }
@@ -198,9 +197,9 @@ bool SslServerConnection::_write(const std::vector<uint8_t>& data) {
     if (n <= 0) {
         int error = SSL_get_error(_ssl, n);
         if (error == SSL_ERROR_WANT_WRITE) {
-            _waitForSocket(500, false, true);
+            _waitForSocket(loopTime(), false, true);
         } else if (error == SSL_ERROR_WANT_READ) {
-            _waitForSocket(500, true, false);
+            _waitForSocket(loopTime(), true, false);
         } else if (error == SSL_ERROR_SYSCALL) {
             log("SSL write system error %u: %s", errno, std::strerror(errno));
             return false;
@@ -228,9 +227,9 @@ bool SslServerConnection::_read() {
     } else {
         int error = SSL_get_error(_ssl, n);
         if (error == SSL_ERROR_WANT_WRITE) {
-            _waitForSocket(500, false, true);
+            _waitForSocket(loopTime(), false, true);
         } else if (error == SSL_ERROR_WANT_READ) {
-            _waitForSocket(500, true, false);
+            _waitForSocket(loopTime(), true, false);
         } else if (error == SSL_ERROR_SYSCALL) {
             if (errno == 0) {
                 log("SSL read system error: peer closed connection");

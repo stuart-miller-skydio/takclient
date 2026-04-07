@@ -88,7 +88,7 @@ bool MulticastConnection::_connect() {
 }
 
 bool MulticastConnection::_read() {
-    if (!_waitForSocket(500, true, false)) {
+    if (!_waitForSocket(loopTime(), true, false)) {
         return true;
     }
 
@@ -110,7 +110,7 @@ bool MulticastConnection::_write(const std::vector<uint8_t>& data) {
     if (data.empty()) {
         return true;
     }
-    if (!_waitForSocket(500, false, true)) {
+    if (!_waitForSocket(loopTime(), false, true)) {
         log("Socket not writable");
         return false;
     }

@@ -1,8 +1,8 @@
 #pragma once
 
-#include <libxml/parser.h>
 #include <sys/socket.h>
 
+#include <functional>
 #include <mutex>
 #include <queue>
 #include <string>

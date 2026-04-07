@@ -98,11 +98,9 @@ bool Connection::_resolveHost() {
     }
     if (resolved) {
         _setState(CONNECTING);
-        _setLoopTime(10);
         return true;
     } else {
         log("Failed to resolve address %s", _address.c_str());
-        _setLoopTime(2000);
         return false;
     }
 }
@@ -164,7 +162,7 @@ bool Connection::_error() {
 }
 
 bool Connection::_read() {
-    if (!_waitForSocket(500, true, false)) {
+    if (!_waitForSocket(loopTime(), true, false)) {
         log("Socket not readable");
         return false;
     }
@@ -181,7 +179,7 @@ bool Connection::_write(const std::vector<uint8_t>& data) {
     if (data.empty()) {
         return true;
     }
-    if (!_waitForSocket(500, false, true)) {
+    if (!_waitForSocket(loopTime(), false, true)) {
         log("Socket not writable");
         return false;
     }

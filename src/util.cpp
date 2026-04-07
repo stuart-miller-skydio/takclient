@@ -1,13 +1,9 @@
 #include "util.h"
 
-#include <libxml/parser.h>
-
 #include <chrono>
 #include <iomanip>
 #include <sstream>
 #include <string>
-
-#include "takmessage.pb.h"
 
 namespace takclient {
 namespace util {
