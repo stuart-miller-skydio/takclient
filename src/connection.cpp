@@ -208,51 +208,6 @@ bool Connection::_waitForSocket(int ms, bool read, bool write) {
   return result > 0;
 }
 
-uint64_t varintDecode(const uint8_t* buf, size_t* len) {
-  size_t i = 0;
-  uint64_t v = 0;
-  int shiftBits = 0;
-  bool complete = false;
-  while (!complete && i < *len && shiftBits < (64 - 7)) {
-    int x = buf[i] & 0x7F;
-    v |= (x << shiftBits);
-    shiftBits += 7;
-    if ((buf[i++] & 0x80) == 0) {
-      complete = true;
-    }
-  }
-  if (!complete) {
-    throw std::invalid_argument("Could not decode varint");
-  }
-  *len = i;
-  return v;
-}
-#define TAKPROTO_MAGIC 0xbf
-size_t isTAKProtoHeader(const uint8_t* d, size_t len) {
-  if (len < 1 || d[0] != TAKPROTO_MAGIC) {
-    return 0;
-  }
-
-  d++;
-  len--;
-
-  uint64_t v;
-  size_t i = len;
-
-  try {
-    v = varintDecode(d, &i);
-    len -= i;
-  } catch (std::invalid_argument&) {
-    return 0;
-  }
-
-  if (len < 1 || v < 1 || v > 1 || d[i] != TAKPROTO_MAGIC) {
-    return 0;
-  }
-
-  return i + 2;
-}
-
 bool Connection::_parseMessage(int bytesRead) {
   if (bytesRead <= 0) {
     return false;
