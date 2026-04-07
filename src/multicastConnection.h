@@ -8,20 +8,20 @@
 namespace takclient {
 
 class MulticastConnection : public Connection {
-  public:
-    MulticastConnection(Handler* handler);
-    ~MulticastConnection();
+ public:
+  MulticastConnection(Handler* handler);
+  ~MulticastConnection();
 
-    bool connect(const std::string& interface, const std::string& address = "239.2.3.1",
-                 const uint16_t port = 6969);
+  bool connect(const std::string& interface, const std::string& address = "239.2.3.1",
+               const uint16_t port = 6969);
 
-  protected:
-    bool _connect() override;
-    bool _read() override;
-    bool _write(const std::vector<uint8_t>& data) override;
+ protected:
+  bool _connect() override;
+  bool _read() override;
+  bool _write(const std::vector<uint8_t>& data) override;
 
-  private:
-    std::string _interface;
+ private:
+  std::string _interface;
 };
 
 }  // namespace takclient
