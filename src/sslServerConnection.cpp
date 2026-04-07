@@ -110,6 +110,8 @@ bool SslServerConnection::_connect() {
         } else if (error == SSL_ERROR_WANT_READ) {
             _waitForSocket(loopTime(), true, false);
         } else if (error == SSL_ERROR_SYSCALL) {
+            // For some reason if you're connected over our VPN network, this line will get an
+            // error. Unclear why
             log("SSL connect system error %u: %s", errno, std::strerror(errno));
             return false;
         } else {
