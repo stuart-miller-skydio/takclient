@@ -11,7 +11,7 @@ namespace takclient {
 
 typedef struct {
   std::optional<std::vector<xmlChar>> xmlData;
-  std::optional<atakmap::commoncommo::protobuf::v1::CotEvent> cotData;
+  std::optional<atakmap::commoncommo::protobuf::v1::CotEvent> protoData;
 } ReadData;
 
 }  // namespace takclient

@@ -220,7 +220,7 @@ bool Connection::_parseMessage(int bytesRead) {
     if (takMessage.ParseFromArray(readBuffer + takProtoHeader.size(),
                                   bytesRead - takProtoHeader.size())) {
       if (takMessage.has_cotevent()) {
-        data.cotData = takMessage.cotevent();
+        data.protoData = takMessage.cotevent();
       } else {
         // some other kind of tak message, ignore for now
       }
