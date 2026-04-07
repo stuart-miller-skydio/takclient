@@ -46,9 +46,6 @@ class SslServerConnection : public Connection {
     EVP_PKEY* _key = nullptr;
     X509* _cert = nullptr;
 
-    static constexpr int bufferSize = 10000;
-    uint8_t buffer[bufferSize];
-
     std::chrono::system_clock::time_point _lastRx;
     bool _pingSent = false;
 

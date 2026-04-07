@@ -1,5 +1,6 @@
 #pragma once
 
+#include <libxml/parser.h>
 #include <sys/socket.h>
 
 #include <mutex>
@@ -8,6 +9,7 @@
 
 #include "connectionBase.h"
 #include "handler.h"
+#include "readData.h"
 
 namespace takclient {
 
@@ -32,6 +34,7 @@ class Connection : public ConnectionBase {
     virtual bool _read() override;
 
     bool _waitForSocket(int ms, bool read, bool write);
+    bool _parseMessage(int bytesRead);
 
     std::string _address;
     uint16_t _port = 0;
@@ -41,8 +44,10 @@ class Connection : public ConnectionBase {
     std::queue<std::vector<std::uint8_t>> _writeQueue;
     std::timed_mutex _writeQueueMutex;
 
+    static constexpr int readBufferSize = 10000;
+    uint8_t readBuffer[readBufferSize];
     std::timed_mutex _readQueueMutex;
-    std::function<void(const std::vector<uint8_t>&)> _readCallback = nullptr;
+    std::function<void(const ReadData&)> _readCallback = nullptr;
 
   private:
 };

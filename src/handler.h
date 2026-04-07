@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "connectionState.h"
+#include "readData.h"
 
 // Forward declarations
 struct ssl_ctx_st;
@@ -27,16 +28,18 @@ class Handler {
                                        const std::string& certPassword,
                                        const std::vector<uint8_t>& caCertData,
                                        const std::string& caCertPassword);
+    std::string addMulticastConnection(const std::string& interface);
+    std::string addConnection(const std::string& address, const uint16_t port);
     bool removeConnection(const std::string& id);
 
     Connection* connection(const std::string& id);
     std::function<void(const std::string&)> logCallback();
-    std::function<void(const std::vector<uint8_t>&)> readCallback();
+    std::function<void(const ReadData&)> readCallback();
     std::function<void(const std::string&, const State)> stateCallback();
     SSL_CTX* sslCtx();
 
     void setLogCallback(std::function<void(const std::string&)> logCallback);
-    void setReadCallback(std::function<void(const std::vector<uint8_t>&)> readCallback);
+    void setReadCallback(std::function<void(const ReadData&)> readCallback);
     void setStateCallback(std::function<void(const std::string&, const State)> stateCallback);
 
     bool broadcast(const std::vector<uint8_t>& data);
@@ -58,7 +61,7 @@ class Handler {
 
     SSL_CTX* _sslCtx = nullptr;
     std::map<std::string, std::shared_ptr<Connection>> _connections;
-    std::function<void(const std::vector<uint8_t>&)> _readCallback = nullptr;
+    std::function<void(const ReadData&)> _readCallback = nullptr;
     std::function<void(const std::string&, const State)> _stateCallback = nullptr;
     std::function<void(const std::string&)> _logCallback =
         std::bind(&Handler::_defaultLogCallback, this, std::placeholders::_1);

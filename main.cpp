@@ -1,5 +1,8 @@
+#include <ifaddrs.h>
 #include <libxml/parser.h>
+#include <net/if.h>
 #include <openssl/ssl.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 #include <chrono>
@@ -8,11 +11,15 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <set>
 #include <sstream>
 #include <vector>
 
 #include "connectionState.h"
+#include "cotevent.pb.h"
 #include "handler.h"
+#include "readData.h"
+#include "takmessage.pb.h"
 #include "util.h"
 
 std::vector<uint8_t> readFile(const std::string& filepath) {
@@ -31,7 +38,48 @@ std::vector<uint8_t> readFile(const std::string& filepath) {
     return data;
 }
 
-std::vector<uint8_t> buildSampleMessage() {
+std::vector<uint8_t> buildSampleMessageCot() {
+    atakmap::commoncommo::protobuf::v1::TakMessage message;
+    atakmap::commoncommo::protobuf::v1::TakControl* control = message.mutable_takcontrol();
+    atakmap::commoncommo::protobuf::v1::CotEvent* event = message.mutable_cotevent();
+
+    control->set_contactuid("test_uid_1234");
+    control->set_minprotoversion(1);
+    control->set_maxprotoversion(1);
+
+    auto now = std::chrono::system_clock::now();
+    uint64_t timeMs =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+    uint64_t staleMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           (now + std::chrono::seconds(60)).time_since_epoch())
+                           .count();
+
+    event->set_type("a-n-G");
+    event->set_uid("test_uid_1234");
+    event->set_how("h-e");
+    event->set_sendtime(timeMs);
+    event->set_starttime(timeMs);
+    event->set_staletime(staleMs);
+
+    event->set_lat(39.208773);
+    event->set_lon(-94.630987);
+    event->set_hae(50);
+    event->set_ce(0);
+    event->set_le(0);
+
+    auto* detail = event->mutable_detail();
+    auto* contact = detail->mutable_contact();
+    contact->set_callsign("stuart_test_3");
+
+    static const std::vector<uint8_t> takProtoHeader = {0xbf, 0x01, 0xbf};
+    std::vector<uint8_t> data(message.ByteSizeLong() + takProtoHeader.size());
+    message.SerializeToArray(data.data() + takProtoHeader.size(), message.ByteSizeLong());
+    std::copy(takProtoHeader.begin(), takProtoHeader.end(), data.begin());
+
+    return data;
+}
+
+std::vector<uint8_t> buildSampleMessageXml() {
     xmlDocPtr xml = xmlNewDoc(BAD_CAST "1.0");
 
     xmlNodePtr root = xmlNewNode(nullptr, BAD_CAST "event");
@@ -77,11 +125,18 @@ int main() {
     SSL_load_error_strings();
 
     takclient::Handler handler;
-    handler.setReadCallback([&handler](const std::vector<uint8_t>& data) {
-        handler.log("%s", std::string(data.begin(), data.end()).c_str());
+    handler.setReadCallback([&handler](const takclient::ReadData& data) {
+        if (data.xmlData) {
+            handler.log("XML: %s", std::string(data.xmlData->begin(), data.xmlData->end()).c_str());
+        } else if (data.cotData) {
+            handler.log("CoT: %s", data.cotData->uid().c_str());
+        }
     });
     handler.setLogCallback([](const std::string& message) { std::cout << message << std::endl; });
-    handler.setStateCallback([&handler](const std::string& id, const takclient::State state) {});
+    handler.setStateCallback([&handler](const std::string& id, const takclient::State state) {
+        (void)id;
+        (void)state;
+    });
 
     std::string path = "/home/stuart.miller/Data/ATAK/stuart_device@skydio.takserver.tls2.sitx.io/";
     std::vector<uint8_t> cert = readFile(path + "stuart_device@skydio.takserver.tls2.sitx.io.p12");
@@ -90,10 +145,28 @@ int main() {
     std::string connection = handler.addSslServerConnection(
         "skydio.takserver.tls2.sitx.io", 8088, cert, "partcpartc", caCert, "partcpartc");
 
+    std::set<std::string> ifaces;
+    struct ifaddrs* ifaddr = nullptr;
+    if (getifaddrs(&ifaddr) >= 0) {
+        for (struct ifaddrs* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
+            if (ifa->ifa_name && !(ifa->ifa_flags & IFF_LOOPBACK)) {
+                ifaces.insert(std::string(ifa->ifa_name));
+            }
+        }
+        freeifaddrs(ifaddr);
+    }
+    for (const std::string& iface : ifaces) {
+        if (iface.compare(0, 3, "wlp") == 0) {
+            handler.log("Adding multicast interface %s", iface.c_str());
+            std::string connection = handler.addMulticastConnection(iface);
+        }
+    }
+
+    // Run
     int i = 0;
     while (true) {
         usleep(1000 * 1000);
-        handler.broadcast(buildSampleMessage());
+        handler.broadcast(buildSampleMessageXml());
         i++;
         // if (i > 5) {
         //     handler.removeConnection(connection);

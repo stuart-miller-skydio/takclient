@@ -60,8 +60,6 @@ bool SslServerConnection::_validate() {
     }
 
     // Parse trust store
-    EVP_PKEY* caKey = nullptr;
-    STACK_OF(X509)* caCerts = nullptr;
     if (!_parseTrustStore(_caCertData, _caCertPassword)) {
         return false;
     }
@@ -146,17 +144,7 @@ bool SslServerConnection::_connect() {
 }
 
 bool SslServerConnection::_connected() {
-    bool success = true;
-    success &= _read();
-    while (success && _running && !_writeQueue.empty()) {
-        if (!_writeQueueMutex.try_lock_for(std::chrono::milliseconds(loopTime()))) {
-            log("Couldn't acquire write mutex");
-            break;
-        }
-        success &= _write(_writeQueue.front());
-        _writeQueue.pop();
-        _writeQueueMutex.unlock();
-    }
+    bool success = Connection::_connected();
     // Check connection
     auto now = std::chrono::system_clock::now();
     if (success && ((now - _lastRx) > std::chrono::milliseconds(15000))) {
@@ -167,10 +155,10 @@ bool SslServerConnection::_connected() {
             success = false;
         }
     }
-
     if (!success) {
         _setState(DISCONNECTED);
     }
+    return success;
 }
 
 bool SslServerConnection::_disconnected() {
@@ -187,9 +175,13 @@ bool SslServerConnection::_disconnected() {
     if (_running) {
         _setState(CONNECTING);
     }
+    return true;
 }
 
 bool SslServerConnection::_write(const std::vector<uint8_t>& data) {
+    if (data.empty()) {
+        return true;
+    }
     if (!_waitForSocket(500, false, true)) {
         log("Socket not writable");
         return false;
@@ -226,30 +218,14 @@ bool SslServerConnection::_write(const std::vector<uint8_t>& data) {
 
 bool SslServerConnection::_read() {
     ERR_clear_error();
-    int n = SSL_read(_ssl, buffer, bufferSize);
+    int n = SSL_read(_ssl, readBuffer, readBufferSize);
     if (n > 0) {
         _lastRx = std::chrono::system_clock::now();
         _pingSent = false;
         _setState(CONNECTED);
-        static const char* messageEnd = "</event>";
-        auto it =
-            std::search(buffer, buffer + bufferSize, messageEnd, messageEnd + sizeof(messageEnd));
-        std::vector<uint8_t> data;
-        if (it == buffer + bufferSize) {
-            data = std::vector<uint8_t>(buffer, buffer + n / sizeof(buffer[0]));
-        } else {
-            data = std::vector<uint8_t>(buffer, it + sizeof(messageEnd));
-        }
-        auto readCallback = _handler->readCallback();
-        if (readCallback) {
-            if (!_readQueueMutex.try_lock_for(std::chrono::milliseconds(loopTime()))) {
-                log("Couldn't acquire read mutex");
-                return false;
-            }
-            readCallback(data);
-            _readQueueMutex.unlock();
-        }
-    } else if (n <= 0) {
+        return _parseMessage(n);
+
+    } else {
         int error = SSL_get_error(_ssl, n);
         if (error == SSL_ERROR_WANT_WRITE) {
             _waitForSocket(500, false, true);

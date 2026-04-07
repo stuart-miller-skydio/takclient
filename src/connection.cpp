@@ -9,11 +9,15 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 
 #include "connectionBase.h"
 #include "handler.h"
+#include "readData.h"
+#include "takmessage.pb.h"
+#include "util.h"
 
 namespace takclient {
 
@@ -44,9 +48,12 @@ bool Connection::send(const std::vector<uint8_t>& data) {
 bool Connection::disconnect() {
     _running = false;
     _setState(DISCONNECTED);
+    return true;
 }
 
-bool Connection::_init() {}
+bool Connection::_init() {
+    return true;
+}
 
 bool Connection::_validate() {
     if (_address.empty()) {
@@ -129,47 +136,64 @@ bool Connection::_connect() {
     return true;
 }
 
-bool Connection::_connected() {}
+bool Connection::_connected() {
+    bool success = true;
+    success &= _read();
+    while (success && _running && !_writeQueue.empty()) {
+        if (!_writeQueueMutex.try_lock_for(std::chrono::milliseconds(loopTime()))) {
+            log("Couldn't acquire write mutex");
+            break;
+        }
+        success &= _write(_writeQueue.front());
+        _writeQueue.pop();
+        _writeQueueMutex.unlock();
+    }
+    if (!success) {
+        _setState(DISCONNECTED);
+    }
+    return success;
+}
 
 bool Connection::_disconnected() {
     close(_socketFd);
+    return true;
 }
 
-bool Connection::_error() {}
+bool Connection::_error() {
+    return true;
+}
 
-bool Connection::_read() {}
+bool Connection::_read() {
+    if (!_waitForSocket(500, true, false)) {
+        log("Socket not readable");
+        return false;
+    }
+    ssize_t n = ::read(_socketFd, readBuffer, readBufferSize);
+    if (n > 0) {
+        return _parseMessage(n);
+    } else {
+        log("Write error %u: %s", errno, std::strerror(errno));
+        return false;
+    }
+}
 
-bool Connection::_write(const std::vector<uint8_t>& data) {}
-
-// bool Connection::read(std::vector<uint8_t>& data) {
-//     // _waitForSocket(500, true, false);
-//     data.clear();
-//     int available = 0;
-//     if (ioctl(_socketFd, FIONREAD, &available) != -1) {
-//         constexpr int bufferSize = 1000;
-//         uint8_t buffer[bufferSize];
-//         data.reserve((int)available);
-//         while (available > 0) {
-//             ssize_t n = ::read(_socketFd, buffer, std::min(bufferSize, available));
-//             if (n > 0) {
-//                 std::vector<uint8_t> temp;
-//                 temp.assign(buffer, buffer + (int)n);
-//                 data.insert(data.end(), temp.begin(), temp.end());
-//                 available -= n;
-//             } else if (n < 0) {
-//                 if (errno == EAGAIN || errno == EWOULDBLOCK) {
-//                     return false;
-//                 } else {
-//                     log("read error: errno=%u (%s)", errno, std::strerror(errno));
-//                     return false;
-//                 }
-//             } else {
-//                 return false;
-//             }
-//         }
-//     }
-//     return data.size() > 0;
-// }
+bool Connection::_write(const std::vector<uint8_t>& data) {
+    if (data.empty()) {
+        return true;
+    }
+    if (!_waitForSocket(500, false, true)) {
+        log("Socket not writable");
+        return false;
+    }
+    ssize_t n = ::send(_socketFd, data.data(), data.size(), 0);
+    if (n > 0) {
+        log("Wrote %i bytes", n);
+        return true;
+    } else {
+        log("Write error %u: %s", errno, std::strerror(errno));
+        return false;
+    }
+}
 
 bool Connection::_waitForSocket(int ms, bool read, bool write) {
     struct timeval timeout;
@@ -181,6 +205,90 @@ bool Connection::_waitForSocket(int ms, bool read, bool write) {
     int result =
         select(_socketFd + 1, read ? &set : nullptr, write ? &set : nullptr, nullptr, &timeout);
     return result > 0;
+}
+
+uint64_t varintDecode(const uint8_t* buf, size_t* len) {
+    size_t i = 0;
+    uint64_t v = 0;
+    int shiftBits = 0;
+    bool complete = false;
+    while (!complete && i < *len && shiftBits < (64 - 7)) {
+        int x = buf[i] & 0x7F;
+        v |= (x << shiftBits);
+        shiftBits += 7;
+        if ((buf[i++] & 0x80) == 0) {
+            complete = true;
+        }
+    }
+    if (!complete) {
+        throw std::invalid_argument("Could not decode varint");
+    }
+    *len = i;
+    return v;
+}
+#define TAKPROTO_MAGIC 0xbf
+size_t isTAKProtoHeader(const uint8_t* d, size_t len) {
+    if (len < 1 || d[0] != TAKPROTO_MAGIC) return 0;
+
+    d++;
+    len--;
+
+    uint64_t v;
+    size_t i = len;
+
+    try {
+        v = varintDecode(d, &i);
+        len -= i;
+    } catch (std::invalid_argument&) {
+        return 0;
+    }
+
+    if (len < 1 || v < 1 || v > 1 || d[i] != TAKPROTO_MAGIC) return 0;
+
+    return i + 2;
+}
+
+bool Connection::_parseMessage(int bytesRead) {
+    if (bytesRead <= 0) {
+        return false;
+    }
+    ReadData data;
+    // Try to read protobuf
+    static const std::vector<uint8_t> takProtoHeader = {0xbf, 0x01, 0xbf};
+    if (std::equal(takProtoHeader.begin(), takProtoHeader.end(), readBuffer)) {
+        atakmap::commoncommo::protobuf::v1::TakMessage takMessage;
+        if (takMessage.ParseFromArray(readBuffer + takProtoHeader.size(),
+                                      bytesRead - takProtoHeader.size())) {
+            if (takMessage.has_cotevent()) {
+                data.cotData = takMessage.cotevent();
+            } else {
+                // some other kind of tak message, ignore for now
+            }
+        }
+    }
+    // Try to read XML
+    else {
+        static const char* messageEnd = "</event>";
+        auto it = std::search(readBuffer, readBuffer + readBufferSize, messageEnd,
+                              messageEnd + sizeof(messageEnd));
+        if (it != readBuffer + readBufferSize) {
+            data.xmlData = std::vector<xmlChar>(readBuffer, it + sizeof(messageEnd));
+        } else {
+            data.xmlData =
+                std::vector<xmlChar>(readBuffer, readBuffer + bytesRead / sizeof(readBuffer[0]));
+        }
+    }
+    // Send data to handler
+    auto readCallback = _handler->readCallback();
+    if (readCallback) {
+        if (!_readQueueMutex.try_lock_for(std::chrono::milliseconds(loopTime()))) {
+            log("Couldn't acquire read mutex");
+            return false;
+        }
+        readCallback(data);
+        _readQueueMutex.unlock();
+    }
+    return true;
 }
 
 }  // namespace takclient

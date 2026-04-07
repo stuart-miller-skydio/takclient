@@ -8,6 +8,9 @@
 #include <string>
 #include <vector>
 
+#include "connection.h"
+#include "multicastConnection.h"
+#include "readData.h"
 #include "sslServerConnection.h"
 
 namespace takclient {
@@ -39,7 +42,7 @@ std::function<void(const std::string&)> Handler::logCallback() {
     return _logCallback;
 }
 
-std::function<void(const std::vector<uint8_t>&)> Handler::readCallback() {
+std::function<void(const ReadData&)> Handler::readCallback() {
     return _readCallback;
 }
 
@@ -55,9 +58,10 @@ void Handler::setLogCallback(std::function<void(const std::string&)> logCallback
     _logCallback = logCallback;
 }
 
-void Handler::setReadCallback(std::function<void(const std::vector<uint8_t>&)> readCallback) {
+void Handler::setReadCallback(std::function<void(const ReadData&)> readCallback) {
     _readCallback = readCallback;
 }
+
 void Handler::setStateCallback(
     std::function<void(const std::string& id, const State state)> stateCallback) {
     _stateCallback = stateCallback;
@@ -68,8 +72,20 @@ std::string Handler::addSslServerConnection(const std::string& address, const ui
                                             const std::string& certPassword,
                                             const std::vector<uint8_t>& caCertData,
                                             const std::string& caCertPassword) {
-    std::shared_ptr<SslServerConnection> connection = std::make_shared<SslServerConnection>(
+    auto connection = std::make_shared<SslServerConnection>(
         this, address, port, certData, certPassword, caCertData, caCertPassword);
+    _connections[connection->id()] = connection;
+    return connection->id();
+}
+
+std::string Handler::addMulticastConnection(const std::string& interface) {
+    auto connection = std::make_shared<MulticastConnection>(this, interface);
+    _connections[connection->id()] = connection;
+    return connection->id();
+}
+
+std::string Handler::addConnection(const std::string& address, const uint16_t port) {
+    auto connection = std::make_shared<Connection>(this, address, port);
     _connections[connection->id()] = connection;
     return connection->id();
 }
@@ -79,6 +95,7 @@ bool Handler::removeConnection(const std::string& id) {
     if (connection) {
         connection->disconnect();
         _connections.erase(id);
+        return true;
     } else {
         return false;
     }
