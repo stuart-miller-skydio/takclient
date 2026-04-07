@@ -23,16 +23,18 @@ namespace takclient {
 
 class SslServerConnection : public Connection {
   public:
-    SslServerConnection(Handler* handler, const std::string& address, const uint16_t port,
-                        const std::vector<uint8_t>& certData, const std::string& certPassword,
-                        const std::vector<uint8_t>& caCertData, const std::string& caCertPassword);
+    SslServerConnection(Handler* handler);
     ~SslServerConnection();
 
+    bool connect(const std::string& address, const uint16_t port,
+                 const std::vector<uint8_t>& certData, const std::string& certPassword,
+                 const std::vector<uint8_t>& caCertData, const std::string& caCertPassword);
+
   protected:
-    bool _validate() override;
-    bool _connect() override;
-    bool _connected() override;
-    bool _disconnected() override;
+    virtual bool _validate() override;
+    virtual bool _connect() override;
+    virtual bool _connected() override;
+    virtual bool _disconnected() override;
 
     bool _write(const std::vector<uint8_t>& data) override;
     bool _read() override;
@@ -50,9 +52,9 @@ class SslServerConnection : public Connection {
     bool _pingSent = false;
 
     std::vector<uint8_t> _certData;
-    const std::string _certPassword;
+    std::string _certPassword;
     std::vector<uint8_t> _caCertData;
-    const std::string _caCertPassword;
+    std::string _caCertPassword;
 
     // Cert checker
     static X509_STORE* _store;

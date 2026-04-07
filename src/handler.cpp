@@ -72,20 +72,23 @@ std::string Handler::addSslServerConnection(const std::string& address, const ui
                                             const std::string& certPassword,
                                             const std::vector<uint8_t>& caCertData,
                                             const std::string& caCertPassword) {
-    auto connection = std::make_shared<SslServerConnection>(
-        this, address, port, certData, certPassword, caCertData, caCertPassword);
+    auto connection = std::make_shared<SslServerConnection>(this);
+    std::dynamic_pointer_cast<SslServerConnection>(connection)
+        ->connect(address, port, certData, certPassword, caCertData, caCertPassword);
     _connections[connection->id()] = connection;
     return connection->id();
 }
 
 std::string Handler::addMulticastConnection(const std::string& interface) {
-    auto connection = std::make_shared<MulticastConnection>(this, interface);
+    auto connection = std::make_shared<MulticastConnection>(this);
+    std::dynamic_pointer_cast<MulticastConnection>(connection)->connect(interface);
     _connections[connection->id()] = connection;
     return connection->id();
 }
 
 std::string Handler::addConnection(const std::string& address, const uint16_t port) {
-    auto connection = std::make_shared<Connection>(this, address, port);
+    auto connection = std::make_shared<Connection>(this);
+    std::dynamic_pointer_cast<Connection>(connection)->connect(address, port);
     _connections[connection->id()] = connection;
     return connection->id();
 }
@@ -94,6 +97,7 @@ bool Handler::removeConnection(const std::string& id) {
     auto connection = Handler::connection(id);
     if (connection) {
         connection->disconnect();
+        connection->waitForThreadExit();
         _connections.erase(id);
         return true;
     } else {

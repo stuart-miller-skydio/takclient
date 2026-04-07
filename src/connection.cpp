@@ -21,14 +21,17 @@
 
 namespace takclient {
 
-Connection::Connection(Handler* handler, const std::string& address, const uint16_t port)
-    : ConnectionBase(handler), _address(address), _port(port) {
-    _id = _address + ":" + std::to_string(_port);
-    log("Adding connection %s:%u", address.c_str(), port);
-    _setState(VALIDATE);
-}
+Connection::Connection(Handler* handler) : ConnectionBase(handler) {}
 
 Connection::~Connection() {}
+
+bool Connection::connect(const std::string& address, const uint16_t port) {
+    _address = address;
+    _port = port;
+    _id = _address + ":" + std::to_string(_port);
+    log("Adding connection %s:%u", address.c_str(), port);
+    return ConnectionBase::connect();
+}
 
 bool Connection::send(const std::vector<uint8_t>& data) {
     if (_writeQueue.size() >= 1000) {

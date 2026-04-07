@@ -15,11 +15,15 @@
 #include "handler.h"
 
 namespace takclient {
-MulticastConnection::MulticastConnection(Handler* handler, const std::string& interface,
-                                         const std::string& address, const uint16_t port)
-    : Connection(handler, address, port), _interface(interface) {}
+MulticastConnection::MulticastConnection(Handler* handler) : Connection(handler) {}
 
 MulticastConnection::~MulticastConnection() {}
+
+bool MulticastConnection::connect(const std::string& interface, const std::string& address,
+                                  const uint16_t port) {
+    _interface = interface;
+    return Connection::connect(address, port);
+}
 
 bool MulticastConnection::_connect() {
     // Create socket

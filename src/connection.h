@@ -15,8 +15,10 @@ namespace takclient {
 
 class Connection : public ConnectionBase {
   public:
-    Connection(Handler* handler, const std::string& address, const uint16_t port);
+    Connection(Handler* handler);
     ~Connection();
+
+    bool connect(const std::string& address, const uint16_t port);
 
     bool send(const std::vector<uint8_t>& data);
     bool disconnect();

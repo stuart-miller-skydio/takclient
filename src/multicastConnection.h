@@ -9,9 +9,11 @@ namespace takclient {
 
 class MulticastConnection : public Connection {
   public:
-    MulticastConnection(Handler* handler, const std::string& interface,
-                        const std::string& address = "239.2.3.1", const uint16_t port = 6969);
+    MulticastConnection(Handler* handler);
     ~MulticastConnection();
+
+    bool connect(const std::string& interface, const std::string& address = "239.2.3.1",
+                 const uint16_t port = 6969);
 
   protected:
     bool _connect() override;

@@ -3,13 +3,10 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <thread>
 
 #include "connectionState.h"
 #include "handler.h"
-
-namespace std {
-class thread;
-}
 
 namespace takclient {
 
@@ -17,6 +14,9 @@ class ConnectionBase {
   public:
     ConnectionBase(Handler* handler);
     ~ConnectionBase();
+
+    bool connect();
+    void waitForThreadExit();
 
     std::string id() const;
     int loopTime() const;
@@ -52,10 +52,11 @@ class ConnectionBase {
 
     State _state = INIT;
     std::mutex _stateMutex;
-    std::thread* _thread;
+    std::thread* _thread = nullptr;
     int _loopTime = 10;  // ms
     std::chrono::system_clock::time_point _lastLoop;
     std::condition_variable _threadExited;
+    bool _threadFinished = false;
 };
 
 }  // namespace takclient

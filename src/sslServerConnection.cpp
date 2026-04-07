@@ -27,20 +27,24 @@ namespace takclient {
 X509_STORE* SslServerConnection::_store = nullptr;
 X509_STORE_CTX* SslServerConnection::_storeCtx = nullptr;
 
-SslServerConnection::SslServerConnection(Handler* handler, const std::string& address,
-                                         const uint16_t port, const std::vector<uint8_t>& certData,
-                                         const std::string& certPassword,
-                                         const std::vector<uint8_t>& caCertData,
-                                         const std::string& caCertPassword)
-    : Connection(handler, address, port),
-      _certData(certData),
-      _certPassword(certPassword),
-      _caCertData(caCertData),
-      _caCertPassword(caCertPassword) {
+SslServerConnection::SslServerConnection(Handler* handler) : Connection(handler) {}
+
+SslServerConnection::~SslServerConnection() {}
+
+bool SslServerConnection::connect(const std::string& address, const uint16_t port,
+                                  const std::vector<uint8_t>& certData,
+                                  const std::string& certPassword,
+                                  const std::vector<uint8_t>& caCertData,
+                                  const std::string& caCertPassword) {
+    _certData = certData;
+    _certPassword = certPassword;
+    _caCertData = caCertData;
+    _caCertPassword = caCertPassword;
     if (!_store) {
         _store = X509_STORE_new();
         if (!_store) {
             log("Unable to create certificate store");
+            return false;
         }
     }
     if (!_storeCtx) {
@@ -48,11 +52,11 @@ SslServerConnection::SslServerConnection(Handler* handler, const std::string& ad
         if (!_storeCtx && _store) {
             X509_STORE_free(_store);
             log("unable to create certificate verification context");
+            return false;
         }
     }
+    return Connection::connect(address, port);
 }
-
-SslServerConnection::~SslServerConnection() {}
 
 bool SslServerConnection::_validate() {
     // Parse cert
