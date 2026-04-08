@@ -97,7 +97,6 @@ bool Handler::removeConnection(const std::string& id) {
   auto connection = Handler::connection(id);
   if (connection) {
     connection->disconnect();
-    connection->waitForThreadExit();
     _connections.erase(id);
     return true;
   } else {

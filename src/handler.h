@@ -47,8 +47,11 @@ class Handler {
 
   template <typename... Args>
   void log(const char* fmt, Args... args) {
-    char buffer[4096];
+    char buffer[256];
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-security"
     snprintf(buffer, sizeof(buffer), fmt, args...);
+#pragma GCC diagnostic pop
     if (_logCallback) {
       _logCallback(std::string(buffer));
     } else {

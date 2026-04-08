@@ -29,7 +29,9 @@ X509_STORE_CTX* SslServerConnection::_storeCtx = nullptr;
 
 SslServerConnection::SslServerConnection(Handler* handler) : Connection(handler) {}
 
-SslServerConnection::~SslServerConnection() {}
+SslServerConnection::~SslServerConnection() {
+  disconnect();
+}
 
 bool SslServerConnection::connect(const std::string& address, const uint16_t port,
                                   const std::vector<uint8_t>& certData,
@@ -55,7 +57,13 @@ bool SslServerConnection::connect(const std::string& address, const uint16_t por
       return false;
     }
   }
-  return Connection::connect(address, port);
+  bool success = Connection::connect(address, port);
+  _id = "ssl:" + _address + ":" + std::to_string(_port);
+  return success;
+}
+
+bool SslServerConnection::disconnect() {
+  return Connection::disconnect();
 }
 
 bool SslServerConnection::_validate() {

@@ -189,10 +189,10 @@ int main() {
     freeifaddrs(ifaddr);
   }
   for (const std::string& iface : ifaces) {
-    if (iface.compare(0, 3, "wlp") == 0) {
-      handler.log("Adding multicast interface %s", iface.c_str());
-      std::string connection = handler.addMulticastConnection(iface);
-    }
+    // if (iface.compare(0, 3, "wlp") == 0) {
+    handler.log("Adding multicast interface %s", iface.c_str());
+    std::string connection = handler.addMulticastConnection(iface);
+    // }
   }
 
   // Run
@@ -201,9 +201,9 @@ int main() {
     usleep(1000 * 1000);
     handler.broadcast(buildSampleMessageXml());
     i++;
-    // if (i > 5) {
-    //     handler.removeConnection(connection);
-    //     break;
-    // }
+    if (i > 5) {
+      handler.removeConnection(connection);
+      break;
+    }
   }
 }

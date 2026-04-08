@@ -13,10 +13,10 @@ namespace takclient {
 class ConnectionBase {
  public:
   ConnectionBase(Handler* handler);
-  ~ConnectionBase();
+  virtual ~ConnectionBase();
 
   bool connect();
-  void waitForThreadExit();
+  virtual bool disconnect();
 
   std::string id() const;
   int loopTime() const;

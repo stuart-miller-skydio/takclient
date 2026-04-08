@@ -23,14 +23,21 @@ namespace takclient {
 
 Connection::Connection(Handler* handler) : ConnectionBase(handler) {}
 
-Connection::~Connection() {}
+Connection::~Connection() {
+  disconnect();
+}
 
 bool Connection::connect(const std::string& address, const uint16_t port) {
   _address = address;
   _port = port;
-  _id = _address + ":" + std::to_string(_port);
+  _id = "tcp:" + _address + ":" + std::to_string(_port);
   log("Adding connection %s:%u", address.c_str(), port);
   return ConnectionBase::connect();
+}
+
+bool Connection::disconnect() {
+  _setState(DISCONNECTED);
+  return ConnectionBase::disconnect();
 }
 
 bool Connection::send(const std::vector<uint8_t>& data) {
@@ -48,12 +55,6 @@ bool Connection::send(const std::vector<uint8_t>& data) {
   return false;
 }
 
-bool Connection::disconnect() {
-  _running = false;
-  _setState(DISCONNECTED);
-  return true;
-}
-
 bool Connection::_init() {
   return true;
 }
@@ -63,7 +64,7 @@ bool Connection::_validate() {
     _setState(ERROR);
     return false;
   }
-  struct sockaddr_in sa;
+  struct sockaddr_in sa = {0, 0, {0}, {0, 0, 0}};
   if (inet_pton(AF_INET, _address.c_str(), &(sa.sin_addr)) == 1) {
     _setState(CONNECTING);
   } else {
@@ -73,18 +74,18 @@ bool Connection::_validate() {
 }
 
 bool Connection::_resolveHost() {
-  struct addrinfo hints;
+  struct addrinfo hints = {0, 0, 0, 0, 0, 0, 0, 0};
   memset(&hints, 0, sizeof(hints));
   hints.ai_family = AF_INET;
   hints.ai_socktype = SOCK_STREAM;
   hints.ai_protocol = IPPROTO_TCP;
 
-  struct addrinfo* addrinfo;
+  struct addrinfo* addrinfo = nullptr;
   bool resolved = false;
   if (getaddrinfo(_address.c_str(), NULL, &hints, &addrinfo) == 0) {
     while (addrinfo) {
       if (addrinfo->ai_addr->sa_family == AF_INET) {  // Only IPv4 for now
-        struct sockaddr_in* s = (struct sockaddr_in*)addrinfo->ai_addr;
+        struct sockaddr_in* s = reinterpret_cast<struct sockaddr_in*>(addrinfo->ai_addr);
         s->sin_port = htons(_port);
         memcpy(&_addrStorage, s, sizeof(sockaddr_in));
 
@@ -122,7 +123,7 @@ bool Connection::_connect() {
   }
 
   // Connect socket
-  sockaddr* temp = (struct sockaddr*)(&_addrStorage);
+  sockaddr* temp = reinterpret_cast<struct sockaddr*>(&_addrStorage);
   if (::connect(_socketFd, temp, sizeof(sockaddr_in)) < 0) {
     if (errno == EINPROGRESS) {
       // Might need to do SSL stuff later, hold on for now...
@@ -197,7 +198,7 @@ bool Connection::_write(const std::vector<uint8_t>& data) {
 }
 
 bool Connection::_waitForSocket(int ms, bool read, bool write) {
-  struct timeval timeout;
+  struct timeval timeout = {0, 0};
   timeout.tv_sec = (ms / 1000);
   timeout.tv_usec = (ms % 1000) * 1000;
   fd_set set;

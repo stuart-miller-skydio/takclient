@@ -16,12 +16,20 @@
 namespace takclient {
 MulticastConnection::MulticastConnection(Handler* handler) : Connection(handler) {}
 
-MulticastConnection::~MulticastConnection() {}
+MulticastConnection::~MulticastConnection() {
+  disconnect();
+}
 
 bool MulticastConnection::connect(const std::string& interface, const std::string& address,
                                   const uint16_t port) {
   _interface = interface;
-  return Connection::connect(address, port);
+  bool success = Connection::connect(address, port);
+  _id = "multicast:" + _interface + ":" + _address + ":" + std::to_string(_port);
+  return success;
+}
+
+bool MulticastConnection::disconnect() {
+  return Connection::disconnect();
 }
 
 bool MulticastConnection::_connect() {
@@ -43,23 +51,23 @@ bool MulticastConnection::_connect() {
   }
 
   // Bind to the multicast port
-  struct sockaddr_in addr;
+  struct sockaddr_in addr = {0, 0, {0}, {0}};
   memset(&addr, 0, sizeof(addr));
   addr.sin_family = AF_INET;
   addr.sin_addr.s_addr = htonl(INADDR_ANY);
   addr.sin_port = htons(_port);
-  if (bind(_socketFd, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+  if (bind(_socketFd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0) {
     log("Failed to bind socket (Error %u: %s)", errno, std::strerror(errno));
     return false;
   }
 
   // Join multicast group
-  struct ip_mreq mreq;
+  struct ip_mreq mreq = {{0}, {0}};
   mreq.imr_multiaddr.s_addr = inet_addr(_address.c_str());
   if (_interface.empty()) {
     mreq.imr_interface.s_addr = htonl(INADDR_ANY);
   } else {
-    struct ifreq ifr;
+    struct ifreq ifr = {{0}, {{0, {0}}}};
     memset(&ifr, 0, sizeof(ifr));
     strncpy(ifr.ifr_name, _interface.c_str(), IFNAMSIZ - 1);
     if (ioctl(_socketFd, SIOCGIFADDR, &ifr) < 0) {
@@ -67,7 +75,8 @@ bool MulticastConnection::_connect() {
           std::strerror(errno));
       return false;
     }
-    mreq.imr_interface.s_addr = ((struct sockaddr_in*)&ifr.ifr_addr)->sin_addr.s_addr;
+    mreq.imr_interface.s_addr =
+        reinterpret_cast<struct sockaddr_in*>(&ifr.ifr_addr)->sin_addr.s_addr;
   }
   if (setsockopt(_socketFd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) < 0) {
     log("Failed to join multicast group (Error %u: %s)", errno, std::strerror(errno));
@@ -95,10 +104,10 @@ bool MulticastConnection::_read() {
     return true;
   }
 
-  struct sockaddr_in srcAddr;
+  struct sockaddr_in srcAddr = {0, 0, {0}, {0}};
   socklen_t srcAddrLen = sizeof(srcAddr);
-  ssize_t n =
-      recvfrom(_socketFd, readBuffer, readBufferSize, 0, (struct sockaddr*)&srcAddr, &srcAddrLen);
+  ssize_t n = recvfrom(_socketFd, readBuffer, readBufferSize, 0,
+                       reinterpret_cast<struct sockaddr*>(&srcAddr), &srcAddrLen);
   if (n > 0) {
     return _parseMessage(n);
   } else if (n == 0) {
@@ -117,12 +126,13 @@ bool MulticastConnection::_write(const std::vector<uint8_t>& data) {
     log("Socket not writable");
     return false;
   }
-  struct sockaddr_in addr;
+  struct sockaddr_in addr = {0, 0, {0}, {0}};
   memset(&addr, 0, sizeof(addr));
   addr.sin_family = AF_INET;
   addr.sin_addr.s_addr = inet_addr(_address.c_str());
   addr.sin_port = htons(_port);
-  ssize_t n = sendto(_socketFd, data.data(), data.size(), 0, (struct sockaddr*)&addr, sizeof(addr));
+  ssize_t n = sendto(_socketFd, data.data(), data.size(), 0,
+                     reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr));
   if (n > 0) {
     log("Wrote %i bytes", n);
     return true;

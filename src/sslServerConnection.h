@@ -24,17 +24,18 @@ namespace takclient {
 class SslServerConnection : public Connection {
  public:
   SslServerConnection(Handler* handler);
-  ~SslServerConnection();
+  ~SslServerConnection() override;
 
   bool connect(const std::string& address, const uint16_t port,
                const std::vector<uint8_t>& certData, const std::string& certPassword,
                const std::vector<uint8_t>& caCertData, const std::string& caCertPassword);
+  bool disconnect() override;
 
  protected:
-  virtual bool _validate() override;
-  virtual bool _connect() override;
-  virtual bool _connected() override;
-  virtual bool _disconnected() override;
+  bool _validate() override;
+  bool _connect() override;
+  bool _connected() override;
+  bool _disconnected() override;
 
   bool _write(const std::vector<uint8_t>& data) override;
   bool _read() override;

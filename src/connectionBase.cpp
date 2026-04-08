@@ -22,28 +22,28 @@ ConnectionBase::ConnectionBase(Handler* handler) : _handler(handler) {
 }
 
 ConnectionBase::~ConnectionBase() {
-  _running = false;
-  if (_thread) {
-    std::unique_lock<std::mutex> lock(_stateMutex);
-    _threadExited.wait(lock, [this] { return _threadFinished; });
-    lock.unlock();
-    _thread->join();
-    delete _thread;
-  }
+  disconnect();
 }
 
 bool ConnectionBase::connect() {
+  if (_thread) {
+    return true;
+  }
   _running = true;
   _state = VALIDATE;
   _thread = new std::thread([this]() { _run(); });
   return true;
 }
 
-void ConnectionBase::waitForThreadExit() {
+bool ConnectionBase::disconnect() {
+  _running = false;
   if (_thread) {
-    std::unique_lock<std::mutex> lock(_stateMutex);
-    _threadExited.wait(lock, [this] { return _threadFinished; });
+    log("Disconnecting %s", _id.c_str());
+    _thread->join();
+    delete _thread;
+    _thread = nullptr;
   }
+  return true;
 }
 
 std::string ConnectionBase::id() const {
@@ -80,70 +80,60 @@ void ConnectionBase::_setState(const State state) {
 }
 
 void ConnectionBase::_run() {
-  try {
-    while (_running) {
-      // Wait
-      std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
-      _lastLoop = now;
-      int sleepMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                        (_lastLoop - now) + std::chrono::milliseconds(_loopTime))
-                        .count();
-      usleep(sleepMs * 1000);
+  while (_running) {
+    // Wait
+    std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
+    _lastLoop = now;
+    int sleepMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                      (_lastLoop - now) + std::chrono::milliseconds(_loopTime))
+                      .count();
+    usleep(sleepMs * 1000);
 
-      // Run state
-      bool success = false;
-      switch (_state) {
-        case INIT:
-          success = _init();
-          break;
-        case VALIDATE:
-          success = _validate();
-          break;
-        case RESOLVE_HOST:
-          success = _resolveHost();
-          break;
-        case CONNECTING:
-          success = _connect();
-          break;
-        case CONNECTED:
-          success = _connected();
-          break;
-        case DISCONNECTED:
-          success = _disconnected();
-          break;
-        case ERROR:
-          success = _error();
-          break;
-        default:
-          break;
-      }
-      // Set next loop time
-      switch (_state) {
-        case VALIDATE:
-        case RESOLVE_HOST:
-        case CONNECTING:
-          _loopTime = success ? 10 : 2000;
-          break;
-        case CONNECTED:
-          _loopTime = 10;
-          break;
-        case DISCONNECTED:
-        case INIT:
-        case ERROR:
-        default:
-          _loopTime = 10;
-          break;
-      }
+    // Run state
+    bool success = false;
+    switch (_state) {
+      case INIT:
+        success = _init();
+        break;
+      case VALIDATE:
+        success = _validate();
+        break;
+      case RESOLVE_HOST:
+        success = _resolveHost();
+        break;
+      case CONNECTING:
+        success = _connect();
+        break;
+      case CONNECTED:
+        success = _connected();
+        break;
+      case DISCONNECTED:
+        success = _disconnected();
+        break;
+      case ERROR:
+        success = _error();
+        break;
+      default:
+        break;
     }
-  } catch (const std::exception& e) {
-    log("Exception in connection thread: %s", e.what());
-  } catch (...) {
-    log("Unknown exception in connection thread");
+    // Set next loop time
+    switch (_state) {
+      case VALIDATE:
+      case RESOLVE_HOST:
+      case CONNECTING:
+        _loopTime = success ? 10 : 2000;
+        break;
+      case CONNECTED:
+        _loopTime = 10;
+        break;
+      case DISCONNECTED:
+      case INIT:
+      case ERROR:
+      default:
+        _loopTime = 10;
+        break;
+    }
   }
-  log("Exiting");
-  std::lock_guard<std::mutex> lock(_stateMutex);
-  _threadFinished = true;
-  _threadExited.notify_one();
 }
 
 }  // namespace takclient
