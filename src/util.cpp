@@ -20,5 +20,22 @@ std::string printTime(std::chrono::system_clock::time_point time) {
   return ss.str();
 }
 
+std::chrono::system_clock::time_point parseTime(const uint64_t& time) {
+  return std::chrono::system_clock::time_point(std::chrono::milliseconds(time));
+}
+
+std::chrono::system_clock::time_point parseTime(const std::string& timeStr) {
+  std::istringstream ss(timeStr);
+  struct std::tm tm = {};
+  ss >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%S");
+  auto time = std::chrono::system_clock::from_time_t(std::mktime(&tm));
+  if (ss.peek() == '.') {
+    int milliseconds = 0;
+    ss >> milliseconds;
+    time += std::chrono::milliseconds(milliseconds);
+  }
+  return time;
+}
+
 }  // namespace util
 }  // namespace takclient
