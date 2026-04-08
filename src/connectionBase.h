@@ -52,7 +52,7 @@ class ConnectionBase {
 
   State _state = INIT;
   std::mutex _stateMutex;
-  std::thread* _thread = nullptr;
+  std::unique_ptr<std::thread> _thread = nullptr;
   int _loopTime = 10;  // ms
   std::chrono::system_clock::time_point _lastLoop;
   std::condition_variable _threadExited;

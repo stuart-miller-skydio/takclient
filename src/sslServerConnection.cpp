@@ -97,14 +97,26 @@ bool SslServerConnection::_connect() {
     _ssl = SSL_new(_handler->sslCtx());
     if (SSL_use_certificate(_ssl, _cert) != 1) {
       log("Failed to load cert into SSL");
+      if (_ssl) {
+        SSL_free(_ssl);
+        _ssl = nullptr;
+      }
       return false;
     }
     if (SSL_use_PrivateKey(_ssl, _key) != 1) {
       log("Failed to load private key into SSL");
+      if (_ssl) {
+        SSL_free(_ssl);
+        _ssl = nullptr;
+      }
       return false;
     }
     if (SSL_set_fd(_ssl, _socketFd) != 1) {
-      log("associating fd with ssl context failed");
+      log("Failed to link associate socket with SSL");
+      if (_ssl) {
+        SSL_free(_ssl);
+        _ssl = nullptr;
+      }
       return false;
     }
   }
@@ -145,10 +157,12 @@ bool SslServerConnection::_connect() {
     if (X509_verify_cert(_storeCtx) <= 0) {
       int error = X509_STORE_CTX_get_error(_storeCtx);
       log("SSL cert store error: %u", error);
+      X509_free(cert);
       return false;
     } else {
       log("SSL cert verified");
     }
+    X509_free(cert);
     X509_STORE_CTX_cleanup(_storeCtx);
     _setState(CONNECTED);
     _lastRx = std::chrono::system_clock::now();
@@ -265,8 +279,6 @@ bool SslServerConnection::_read() {
 
 bool SslServerConnection::_parseCert(const std::vector<uint8_t>& data,
                                      const std::string& password) {
-  bool success = true;
-
   BIO* bio = BIO_new_mem_buf(data.data(), data.size());
   if (!bio) {
     log("Failed to create BIO");
@@ -290,6 +302,9 @@ bool SslServerConnection::_parseCert(const std::vector<uint8_t>& data,
 
   if (!_cert) {
     log("No certificate found in PKCS12");
+    if (_key) {
+      EVP_PKEY_free(_key);
+    }
     return false;
   }
 
@@ -300,7 +315,7 @@ bool SslServerConnection::_parseCert(const std::vector<uint8_t>& data,
   }
 
   log("Successfully read in certificate");
-  return success;
+  return true;
 }
 
 bool SslServerConnection::_parseTrustStore(const std::vector<uint8_t>& data,
@@ -352,11 +367,11 @@ bool SslServerConnection::_parseTrustStore(const std::vector<uint8_t>& data,
       log("Failed to add certificate to trust store");
       sk_X509_pop_free(certs, X509_free);
       return false;
-    } else {
     }
   }
 
   log("Successfully read in trust store");
+  sk_X509_pop_free(certs, X509_free);
   return true;
 }
 
@@ -382,9 +397,9 @@ bool SslServerConnection::_sendPing() {
   xmlDocDumpMemory(xml, &buffer, &size);
   std::vector<uint8_t> data(buffer, buffer + size);
   xmlFree(buffer);
-  xmlFreeDoc(xml);
-
   bool success = send(data);
+
+  xmlFreeDoc(xml);
   _pingSent = success;
   return success;
 }

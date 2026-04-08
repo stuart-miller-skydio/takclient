@@ -27,7 +27,12 @@ Handler::Handler() {
   }
 }
 
-Handler::~Handler() {}
+Handler::~Handler() {
+  if (_sslCtx) {
+    SSL_CTX_free(_sslCtx);
+    _sslCtx = nullptr;
+  }
+}
 
 Connection* Handler::connection(const std::string& id) {
   auto connection = _connections.find(id);

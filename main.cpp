@@ -143,22 +143,26 @@ int main() {
                                   detail.xmldetail() + "</detail>";
           handler.log("details %s", xmlDetail.c_str());
           xmlDocPtr xml = xmlParseDoc(BAD_CAST xmlDetail.data());
-          xmlNodePtr root = xmlDocGetRootElement(xml);
-          xmlNodePtr node = root->children;
-          while (node) {
-            if (node->type == XML_ELEMENT_NODE) {
-              if (xmlStrEqual(node->name, BAD_CAST "creator")) {
-                xmlChar* creatorUidProp = xmlGetProp(node, BAD_CAST "uid");
-                handler.log("creator uid: %s", reinterpret_cast<const char*>(creatorUidProp));
-                xmlFree(creatorUidProp);
-                xmlChar* creatorProp = xmlGetProp(node, BAD_CAST "callsign");
-                handler.log("creator: %s", reinterpret_cast<const char*>(creatorProp));
-                xmlFree(creatorProp);
+          if (xml) {
+            xmlNodePtr root = xmlDocGetRootElement(xml);
+            if (root) {
+              xmlNodePtr node = root->children;
+              while (node) {
+                if (node->type == XML_ELEMENT_NODE) {
+                  if (xmlStrEqual(node->name, BAD_CAST "creator")) {
+                    xmlChar* creatorUidProp = xmlGetProp(node, BAD_CAST "uid");
+                    handler.log("creator uid: %s", reinterpret_cast<const char*>(creatorUidProp));
+                    xmlFree(creatorUidProp);
+                    xmlChar* creatorProp = xmlGetProp(node, BAD_CAST "callsign");
+                    handler.log("creator: %s", reinterpret_cast<const char*>(creatorProp));
+                    xmlFree(creatorProp);
+                  }
+                }
+                node = node->next;
               }
             }
-            node = node->next;
+            xmlFreeDoc(xml);
           }
-          xmlFreeDoc(xml);
         }
       }
     }

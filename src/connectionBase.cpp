@@ -31,7 +31,7 @@ bool ConnectionBase::connect() {
   }
   _running = true;
   _state = VALIDATE;
-  _thread = new std::thread([this]() { _run(); });
+  _thread = std::make_unique<std::thread>([this]() { _run(); });
   return true;
 }
 
@@ -40,7 +40,7 @@ bool ConnectionBase::disconnect() {
   if (_thread) {
     log("Disconnecting %s", _id.c_str());
     _thread->join();
-    delete _thread;
+    _thread.release();
     _thread = nullptr;
   }
   return true;
